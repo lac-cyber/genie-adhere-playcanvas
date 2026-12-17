@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genie Adhere 3D Studio</title>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#10141b;
+  --panel:#171e28;
+  --panel2:#202a37;
+  --line:#303c4c;
+  --text:#edf2f9;
+  --muted:#91a0b4;
+  --accent:#75b7ff;
+  --green:#66d6a1;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:13px Inter,system-ui,sans-serif;
+  height:100vh;
+  overflow:hidden;
+}
+button {
+  border:1px solid var(--line);
+  color:var(--text);
+  background:#202a37;
+  border-radius:7px;
+  padding:8px 11px;
+  cursor:pointer;
+  font:inherit;
+}
+button:hover { background:#304258; border-color:#5d86b4; }
+button.primary { background:#2869a8; border-color:#438fd3; }
+button.active { background:#285d55; border-color:#53b99b; }
+button:disabled { opacity:.4; cursor:default; }
+header {
+  height:58px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:0 16px;
+  border-bottom:1px solid var(--line);
+  background:#141b24;
+}
+.brand { display:flex; align-items:center; gap:10px; min-width:180px; }
+.logo {
+  width:32px;height:32px;border-radius:9px;
+  display:grid;place-items:center;
+  background:linear-gradient(135deg,#317cc1,#6b60c2);
+  font-weight:800;font-size:17px;
+}
+.brand strong { font-size:14px;letter-spacing:.2px; }
+.brand small { display:block;color:var(--muted);font-size:10px;margin-top:2px; }
+.toolbar { display:flex;align-items:center;gap:6px;flex-wrap:wrap; }
+.status { color:var(--green);font-size:11px;white-space:nowrap; }
+.workspace {
+  height:calc(100vh - 58px - 32px - 70px);
+  min-height:320px;
+  display:grid;
+  grid-template-columns:208px minmax(0,1fr) 235px;
+}
+.panel {
+  background:var(--panel);
+  overflow:auto;
+  border-right:1px solid var(--line);
+}
+.panel.right {
+  border-right:0;
+  border-left:1px solid var(--line);
+}
+.panel-title {
+  color:#b8c7d9;
+  font-weight:700;
+  font-size:11px;
+  text-transform:uppercase;
+  letter-spacing:1px;
+  padding:16px 13px 10px;
+}
+.panel-section { padding:0 12px 14px; }
+.item {
+  display:flex;align-items:center;gap:9px;
+  padding:8px 9px;border-radius:6px;color:#c8d3e1;
+  cursor:pointer;font-size:12px;
+}
+.item:hover,.item.selected { background:#28394d;color:white; }
+.item .symbol { width:19px;text-align:center;color:#84b9ec; }
+.scene-area {
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  background:#0c121a;
+  position:relative;
+}
+.scene-heading {
+  height:42px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 14px;
+  border-bottom:1px solid var(--line);
+  color:var(--muted);
+  font-size:11px;
+}
+#viewport { flex:1;min-height:0;position:relative; }
+#viewport canvas { width:100%;height:100%;display:block;outline:none; }
+.viewport-help {
+  position:absolute;left:12px;bottom:12px;
+  color:#c0cada;background:#101821c9;
+  border:1px solid #384657;border-radius:7px;
+  padding:7px 10px;font-size:10px;pointer-events:none;
+}
+.right-card {
+  border:1px solid var(--line);border-radius:8px;
+  padding:11px;margin:0 10px 12px;
+}
+.right-card h3 { margin:0 0 9px;font-size:12px; }
+.right-card p { margin:5px 0;color:var(--muted);font-size:11px;line-height:1.5; }
+.field { display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #2a3543;font-size:11px; }
+.field:last-child { border-bottom:0; }
+.field span:first-child { color:var(--muted); }
+.asset-grid { display:grid;grid-template-columns:1fr 1fr;gap:7px; }
+.asset-grid button { min-height:53px;font-size:11px; }
+.asset-grid button span { display:block;font-size:17px;margin-bottom:3px; }
+.timeline {
+  height:70px;
+  border-top:1px solid var(--line);
+  background:#141b24;
+  padding:10px 15px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.timeline strong { font-size:11px; }
+.timeline small { color:var(--muted);font-size:10px; }
+.track {
+  height:5px;background:#2a3543;border-radius:9px;flex:1;
+  position:relative;max-width:600px;
+}
+.track:before {
+  content:"";position:absolute;left:0;top:0;bottom:0;width:12%;
+  background:#559ee2;border-radius:9px;
+}
+footer {
+  height:32px;border-top:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;color:var(--muted);font-size:10px;
+}
+.pill { padding:4px 7px;border-radius:5px;background:#273443;color:#a9c8e8; }
+@media(max-width:850px) {
+  .workspace { grid-template-columns:155px minmax(0,1fr); }
+  .panel.right { display:none; }
+  header { padding:0 9px; }
+  .brand { min-width:130px; }
+  .toolbar button { padding:7px 8px;font-size:11px; }
+}
+@media(max-width:560px) {
+  .workspace { grid-template-columns:1fr; }
+  .panel.left { display:none; }
+  .brand small { display:none; }
+  .toolbar button.hide-mobile { display:none; }
+  .status { display:none; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">G</div>
+    <div>
+      <strong>GENIE ADHERE</strong>
+      <small>3D STUDIO · PREVIEW 01</small>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button id="exteriorBtn" class="active">Exterior</button>
+    <button id="interiorBtn">Interior</button>
+    <button id="resetBtn" class="hide-mobile">Reset view</button>
+    <button id="screenshotBtn" class="hide-mobile">Capture PNG</button>
+    <button id="saveBtn" class="primary">Export scene</button>
+  </div>
+  <div class="status">● LOCAL VIEWPORT RUNNING</div>
+</header>
+
+<div class="workspace">
+
+  <aside class="panel left">
+    <div class="panel-title">Scene hierarchy</div>
+    <div class="panel-section" id="hierarchy">
+      <div class="item selected"><span class="symbol">⌂</span> Residential scene</div>
+    </div>
+
+    <div class="panel-title">Create assets</div>
+    <div class="panel-section">
+      <div class="asset-grid">
+        <button id="addHouse"><span>⌂</span>House</button>
+        <button id="addCar"><span>🚘</span>Vehicle</button>
+        <button id="addTree"><span>🌳</span>Tree</button>
+        <button id="addBush"><span>🌿</span>Bush</button>
+        <button id="addLamp"><span>♧</span>Lamp</button>
+        <button id="addSofa"><span>▰</span>Sofa</button>
+      </div>
+    </div>
+
+    <div class="panel-title">Environment</div>
+    <div class="panel-section">
+      <div class="item"><span class="symbol">☀</span>Daylight scene</div>
+      <div class="item"><span class="symbol">▧</span>Stylized materials</div>
+      <div class="item"><span class="symbol">◈</span>Soft shadows</div>
+    </div>
+  </aside>
+
+  <main class="scene-area">
+    <div class="scene-heading">
+      <span id="sceneName">RESIDENTIAL EXTERIOR / OVERVIEW</span>
+      <span class="pill">Perspective camera</span>
+    </div>
+    <div id="viewport">
+      <div class="viewport-help">Drag: orbit · Scroll: zoom · Right drag: pan</div>
+    </div>
+  </main>
+
+  <aside class="panel right">
+    <div class="panel-title">Inspector</div>
+
+    <div class="right-card">
+      <h3 id="selectedName">Residential scene</h3>
+      <p id="selectedDescription">
+        A stylized residential environment with layered architecture,
+        landscaping and a detailed vehicle.
+      </p>
+    </div>
+
+    <div class="panel-title">Scene properties</div>
+    <div class="right-card">
+      <div class="field"><span>Render engine</span><span>WebGL</span></div>
+      <div class="field"><span>Renderer</span><span>Three.js</span></div>
+      <div class="field"><span>Shadows</span><span>Enabled</span></div>
+      <div class="field"><span>Camera</span><span>Perspective</span></div>
+      <div class="field"><span>Scene mode</span><span id="modeValue">Exterior</span></div>
+    </div>
+
+    <div class="panel-title">Integration</div>
+    <div class="right-card">
+      <div class="field"><span>Cloudflare</span><span>Deployed</span></div>
+      <div class="field"><span>Browser bridge</span><span>Pending</span></div>
+      <div class="field"><span>Claude control</span><span>Not connected</span></div>
+      <p>The remote editing connection will be added after the local 3D editor is validated.</p>
+    </div>
+
+    <div class="panel-title">Selection</div>
+    <div class="right-card">
+      <div class="field"><span>Object</span><span id="objectValue">Scene</span></div>
+      <div class="field"><span>Geometry</span><span id="geometryValue">Multiple</span></div>
+      <div class="field"><span>Material</span><span id="materialValue">Multiple</span></div>
+    </div>
+  </aside>
+
+</div>
+
+<div class="timeline">
+  <div>
+    <strong>SCENE PREVIEW</strong><br>
+    <small>Static environment benchmark · Animation controls to follow</small>
+  </div>
+  <div class="track"></div>
+  <div><small id="objectCount">Objects: 0</small></div>
+</div>
+
+<footer>
+  <span>GENIE ADHERE · BROWSER 3D PRODUCTION</span>
+  <span>Three.js · WebGL · Local preview</span>
+</footer>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const viewport = document.getElementById("viewport");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa9c7df);
+scene.fog = new THREE.Fog(0xa9c7df, 35, 90);
+
+const camera = new THREE.PerspectiveCamera(
+  42, viewport.clientWidth / viewport.clientHeight, 0.1, 200
+);
+camera.position.set(16, 12, 20);
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: false,
+  preserveDrawingBuffer: true
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+viewport.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.minDistance = 5;
+controls.maxDistance = 65;
+
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x65704f, 2.0));
+
+const sun = new THREE.DirectionalLight(0xffe6c2, 3.0);
+sun.position.set(-12, 20, -8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -28;
+sun.shadow.camera.right = 28;
+sun.shadow.camera.top = 28;
+sun.shadow.camera.bottom = -28;
+sun.shadow.bias = -0.0003;
+scene.add(sun);
+
+const groundMat = new THREE.MeshStandardMaterial({
+  color: 0x738d64, roughness: 1
+});
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(120, 120), groundMat
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.BoxGeometry(120, 0.06, 8),
+  new THREE.MeshStandardMaterial({ color: 0x444b53, roughness: 0.95 })
+);
+road.position.set(0, 0.035, -13);
+road.receiveShadow = true;
+scene.add(road);
+
+const roadLineMat = new THREE.MeshStandardMaterial({ color: 0xe9d9a5 });
+for (let x = -50; x < 50; x += 7) {
+  const line = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 0.025, 0.13), roadLineMat
+  );
+  line.position.set(x, 0.08, -13);
+  scene.add(line);
+}
+
+const exterior = new THREE.Group();
+exterior.name = "Residential exterior";
+scene.add(exterior);
+
+const interior = new THREE.Group();
+interior.name = "Living room interior";
+interior.visible = false;
+scene.add(interior);
+
+const assetRoots = [];
+let selectedRoot = null;
+let assetCounter = 0;
+let currentMode = "exterior";
+
+function material(color, roughness = 0.8, extra = {}) {
+  return new THREE.MeshStandardMaterial({
+    color, roughness, ...extra
+  });
+}
+
+const mats = {
+  wall: material(0xe7d4b6),
+  cream: material(0xf3e6cf),
+  trim: material(0xf9f1e3),
+  roof: material(0x344557),
+  roof2: material(0x44596b),
+  wood: material(0x815d43),
+  darkWood: material(0x4d392e),
+  glass: material(0x78b6cf, 0.18, {
+    metalness: 0.15, transparent: true, opacity: 0.75
+  }),
+  metal: material(0x687783, 0.3, { metalness: 0.65 }),
+  green: material(0x4c7045),
+  leaf: material(0x557e4c),
+  leaf2: material(0x72985b),
+  stone: material(0x9a9b91),
+  fabric: material(0x537b9b),
+  cushion: material(0x799cb2),
+  gold: material(0xc6a56b, 0.35, { metalness: 0.5 })
+};
+
+function box(parent, name, size, position, mat, rotation = [0,0,0]) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(size[0], size[1], size[2]), mat
+  );
+  mesh.name = name;
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function cylinder(parent, name, radiusTop, radiusBottom, height, position, mat) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 12), mat
+  );
+  mesh.name = name;
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addAsset(parent, group, name, description, type) {
+  group.name = name;
+  group.userData.assetName = name;
+  group.userData.description = description;
+  group.userData.type = type;
+  group.traverse(obj => {
+    obj.userData.assetRoot = group;
+  });
+  parent.add(group);
+  assetRoots.push(group);
+  updateHierarchy();
+  return group;
+}
+
+function windowAssembly(parent, x, y, z, width = 1.35, height = 1.45) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  box(g, "Window surround", [width + 0.22, height + 0.22, 0.16],
+      [0,0,0], mats.trim);
+  box(g, "Window glass", [width, height, 0.08],
+      [0,0,-0.095], mats.glass);
+  box(g, "Vertical mullion", [0.055, height, 0.08],
+      [0,0,-0.15], mats.trim);
+  box(g, "Horizontal mullion", [width, 0.055, 0.08],
+      [0,0,-0.15], mats.trim);
+  box(g, "Window sill", [width + 0.3, 0.12, 0.28],
+      [0,-height/2 - 0.1,-0.03], mats.trim);
+  parent.add(g);
+  return g;
+}
+
+function createHouse(parent, x = 0, z = 0) {
+  const g = new THREE.Group();
+  g.position.set(x,0,z);
+
+  box(g, "Main foundation", [10.5,0.4,8.5],
+      [0,0.2,0], mats.stone);
+
+  box(g, "Main exterior walls", [10,6.1,8],
+      [0,3.25,0], mats.wall);
+
+  // Horizontal exterior siding
+  for (let y = 0.8; y < 6.1; y += 0.42) {
+    box(g, "Horizontal siding detail", [10.05,0.035,0.08],
+        [0,y,-4.035], mats.cream);
+  }
+
+  // Gable faces
+  for (const side of [-1,1]) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-5,0);
+    shape.lineTo(0,2.55);
+    shape.lineTo(5,0);
+    shape.closePath();
+    const geo = new THREE.ShapeGeometry(shape);
+    const mesh = new THREE.Mesh(geo, mats.wall);
+    mesh.position.set(0,6.28,side * 4.03);
+    if (side === 1) mesh.rotation.y = Math.PI;
+    mesh.castShadow = true;
+    g.add(mesh);
+  }
+
+  // Roof panels
+  box(g,"Front roof plane",[11.2,0.35,5.35],
+      [0,7.45,-2.1],mats.roof,[-0.47,0,0]);
+  box(g,"Rear roof plane",[11.2,0.35,5.35],
+      [0,7.45,2.1],[...[]].length ? mats.roof : mats.roof,[0.47,0,0]);
+  box(g,"Roof ridge",[11.4,0.25,0.4],
+      [0,8.75,0],mats.roof2);
+  box(g,"Front fascia",[11.3,0.3,0.25],
+      [0,6.12,-4.65],mats.trim);
+  box(g,"Rear fascia",[11.3,0.3,0.25],
+      [0,6.12,4.65],mats.trim);
+
+  // Front windows
+  windowAssembly(g,-2.55,4.25,-4.09,1.4,1.45);
+  windowAssembly(g,1.0,4.25,-4.09,1.4,1.45);
+  windowAssembly(g,3.45,4.25,-4.09,1.25,1.45);
+  windowAssembly(g,-0.8,2.0,-4.09,1.3,1.4);
+  windowAssembly(g,2.2,2.0,-4.09,1.3,1.4);
+
+  // Front door and trim
+  box(g,"Door frame",[1.8,3.5,0.2],
+      [-4.0,1.9,-4.12],mats.trim);
+  box(g,"Front door",[1.48,3.2,0.12],
+      [-4.0,1.85,-4.26],mats.wood);
+  box(g,"Door inset panel",[1.08,1.2,0.035],
+      [-4.0,2.2,-4.34],mats.darkWood);
+  const handle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09,16,12),mats.gold
+  );
+  handle.position.set(-3.48,1.8,-4.4);
+  g.add(handle);
+
+  // Porch
+  box(g,"Porch floor",[4.1,0.25,1.8],
+      [-3.0,0.3,-5.0],mats.stone);
+  for (const px of [-4.65,-1.35]) {
+    box(g,"Porch column",[0.25,2.8,0.25],
+        [px,1.7,-5.65],mats.trim);
+  }
+  box(g,"Porch beam",[3.7,0.2,0.35],
+      [-3.0,3.1,-5.65],mats.trim);
+
+  // Steps
+  box(g,"Upper step",[2.3,0.18,0.55],
+      [-4.0,0.25,-5.8],mats.stone);
+  box(g,"Lower step",[2.7,0.18,0.55],
+      [-4.0,0.13,-6.2],mats.stone);
+
+  return addAsset(parent,g,"Two-storey residential house",
+    "Layered exterior with siding, roof sections, windows, door, porch and trim.",
+    "Architecture");
+}
+
+function createCar(parent, x = 6.3, z = -8.7) {
+  const g = new THREE.Group();
+  g.position.set(x,0,z);
+  const blue = material(0x426f93,0.3,{metalness:0.35});
+  const dark = material(0x18232d,0.45);
+  const rubber = material(0x252a2d,0.95);
+  const light = material(0xf4e7bd,0.25,{emissive:0x49381b});
+  const red = material(0x9b3230,0.3,{emissive:0x3e0b0b});
+
+  box(g,"Vehicle chassis",[2.3,0.5,4.6],[0,0.67,0],blue);
+  box(g,"Lower front bumper",[2.3,0.22,0.24],[0,0.55,-2.35],mats.metal);
+  box(g,"Lower rear bumper",[2.3,0.22,0.24],[0,0.55,2.35],mats.metal);
+  box(g,"Cabin",[1.9,0.85,2.35],[0,1.25,0.05],blue);
+  box(g,"Windshield",[1.72,0.67,0.09],[0,1.35,-1.15],mats.glass,[0.2,0,0]);
+  box(g,"Rear window",[1.72,0.62,0.09],[0,1.35,1.23],mats.glass,[-0.2,0,0]);
+  for (const side of [-1,1]) {
+    box(g,"Side window front",[0.08,0.56,0.98],
+        [side*0.96,1.36,-0.56],mats.glass);
+    box(g,"Side window rear",[0.08,0.56,0.88],
+        [side*0.96,1.36,0.55],mats.glass);
+    box(g,"Side mirror",[0.3,0.2,0.24],
+        [side*1.15,1.45,-0.95],blue);
+    for (const wz of [-1.55,1.55]) {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.49,0.49,0.28,24),rubber
+      );
+      wheel.rotation.z = Math.PI/2;
+      wheel.position.set(side*1.12,0.56,wz);
+      wheel.castShadow = true;
+      g.add(wheel);
+      const rim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25,0.25,0.3,20),mats.metal
+      );
+      rim.rotation.z = Math.PI/2;
+      rim.position.copy(wheel.position);
+      g.add(rim);
+    }
+  }
+  box(g,"Front grille",[0.85,0.35,0.08],[0,0.8,-2.38],dark);
+  for (const hx of [-0.78,0.78]) {
+    box(g,"Headlight",[0.42,0.25,0.1],[hx,1.0,-2.38],light);
+    box(g,"Taillight",[0.38,0.22,0.08],[hx,0.98,2.37],red);
+  }
+  box(g,"Roof detail",[1.2,0.06,0.16],[0,1.71,0.1],mats.metal);
+
+  return addAsset(parent,g,"Stylized blue vehicle",
+    "Detailed body, cabin, windows, mirrors, tyres, rims, bumpers and lights.",
+    "Vehicle");
+}
+
+function branchBetween(parent,a,b,r,mat) {
+  const start = new THREE.Vector3(...a);
+  const end = new THREE.Vector3(...b);
+  const dir = new THREE.Vector3().subVectors(end,start);
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(r*0.72,r,dir.length(),8),mat
+  );
+  mesh.position.copy(start).add(end).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function createTree(parent,x=0,z=0,scale=1,variant=0) {
+  const g = new THREE.Group();
+  g.position.set(x,0,z);
+  g.scale.setScalar(scale);
+  const trunkMat = material(0x735039);
+  const leafMaterials = [mats.leaf,mats.leaf2,material(0x3e6942)];
+  cylinder(g,"Tapered tree trunk",0.24,0.42,3.5,[0,1.75,0],trunkMat);
+
+  const branches = [
+    [[0,1.5,0],[-1.05,3.2,0.1]],
+    [[0,2.0,0],[0.9,3.7,0.15]],
+    [[0,2.4,0],[0.1,4.5,-0.2]],
+    [[0,2.7,0],[-0.6,3.9,-0.9]],
+    [[0,2.3,0],[0.75,3.5,0.9]]
+  ];
+  for (const [a,b] of branches) {
+    branchBetween(g,a,b,0.14,trunkMat);
+  }
+
+  const clusters = [
+    [-1.1,3.35,0.1,0.95],[-0.3,4.4,0,1.05],
+    [0.85,3.75,0.1,1.02],[0.1,3.6,-0.95,0.88],
+    [0.7,3.6,0.95,0.9],[-0.5,4.65,-0.6,0.82],
+    [0.75,4.45,-0.5,0.8],[-0.9,4.1,0.7,0.8]
+  ];
+  clusters.forEach((c,i)=>{
+    const leaf = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(c[3],2),
+      leafMaterials[(i+variant)%leafMaterials.length]
+    );
+    leaf.position.set(c[0],c[1],c[2]);
+    leaf.scale.set(1,0.88,1.05);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    leaf.name = "Layered foliage cluster";
+    g.add(leaf);
+  });
+
+  return addAsset(parent,g,"Layered leafy tree",
+    "Tapered trunk, branching structure and multiple overlapping foliage clusters.",
+    "Vegetation");
+}
+
+function createBush(parent,x=0,z=0,scale=1) {
+  const g = new THREE.Group();
+  g.position.set(x,0.2,z);
+  g.scale.setScalar(scale);
+  const shapes = [
+    [-0.45,0.45,0,0.58],[0,0.62,0.15,0.67],
+    [0.5,0.43,0,0.58],[-0.1,0.5,-0.4,0.58],
+    [0.35,0.55,0.4,0.55]
+  ];
+  shapes.forEach((c,i)=>{
+    const leaf = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(c[3],1),
+      i%2 ? mats.leaf2 : mats.leaf
+    );
+    leaf.position.set(c[0],c[1],c[2]);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    leaf.name = "Shrub foliage cluster";
+    g.add(leaf);
+  });
+  return addAsset(parent,g,"Organic garden shrub",
+    "Overlapping irregular foliage clusters with varied colour and depth.",
+    "Vegetation");
+}
+
+function createLamp(parent,x=0,z=0) {
+  const g = new THREE.Group();
+  g.position.set(x,0,z);
+  cylinder(g,"Lamp base",0.28,0.32,0.12,[0,0.06,0],mats.metal);
+  cylinder(g,"Lamp stem",0.055,0.07,1.9,[0,1.05,0],mats.gold);
+  const shade = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18,0.42,0.42,24,1,true),
+    material(0xe5cfa7,0.7,{side:THREE.DoubleSide})
+  );
+  shade.position.y = 2.08;
+  g.add(shade);
+  const bulb = new THREE.PointLight(0xffd6a0,3,8);
+  bulb.position.y = 1.95;
+  g.add(bulb);
+  return addAsset(parent,g,"Warm standing lamp",
+    "Metal stem, weighted base, fabric-like shade and practical light.",
+    "Furniture");
+}
+
+function createSofa(parent,x=0,z=0) {
+  const g = new THREE.Group();
+  g.position.set(x,0,z);
+  const fabric = material(0x4b718f,0.88);
+  const cushionMat = material(0x7597ad,0.95);
+  const legs = material(0x493b31);
+  box(g,"Sofa support frame",[4.5,0.55,1.8],[0,0.65,0],fabric);
+  box(g,"Seat upholstery",[4.65,0.28,1.9],[0,1.0,0],fabric);
+  for (const cx of [-1.42,0,1.42]) {
+    box(g,"Separate seat cushion",[1.32,0.34,1.48],
+        [cx,1.27,-0.02],cushionMat);
+    box(g,"Separate back cushion",[1.32,1.28,0.38],
+        [cx,1.88,0.68],fabric);
+  }
+  box(g,"Left padded armrest",[0.55,1.48,1.75],
+      [-2.0,1.32,-0.02],fabric);
+  box(g,"Right padded armrest",[0.55,1.48,1.75],
+      [2.0,1.32,-0.02],fabric);
+
+  for (const lx of [-1.8,1.8]) {
+    for (const lz of [-0.65,0.65]) {
+      box(g,"Sofa leg",[0.13,0.55,0.13],[lx,0.28,lz],legs);
+    }
+  }
+  return addAsset(parent,g,"Detailed upholstered sofa",
+    "Support frame, individual seat cushions, back cushions, armrests, upholstery and legs.",
+    "Furniture");
+}
+
+function createInterior(parent) {
+  const g = new THREE.Group();
+  box(g,"Living room floor",[12,0.2,11],[0,-0.1,0],
+      material(0x92795d));
+  box(g,"Back wall",[12,6,0.22],[0,3,5.4],mats.cream);
+  box(g,"Left wall",[0.22,6,11],[-6,3,0],mats.wall);
+  box(g,"Right wall",[0.22,6,11],[6,3,0],mats.wall);
+  box(g,"Ceiling",[12,0.2,11],[0,6.1,0],mats.cream);
+
+  // Window and curtains
+  box(g,"Window frame",[3.1,2.35,0.18],[-2.0,3.7,5.24],mats.trim);
+  box(g,"Window glass",[2.8,2.1,0.08],[-2.0,3.7,5.12],mats.glass);
+  for (const xx of [-3.65,-0.35]) {
+    box(g,"Curtain panel",[0.75,2.8,0.12],[xx,3.45,5.0],
+        material(0x8296a8));
+  }
+  cylinder(g,"Curtain rod",0.045,0.045,3.8,[-2.0,5.1,5.0],mats.gold)
+    .rotation.z = Math.PI/2;
+
+  // Sofa and coffee table
+  createSofa(g,0,1.3);
+  box(g,"Coffee table top",[3.0,0.16,1.5],[0,0.85,-1.8],
+      material(0x80583d));
+  for (const xx of [-1.2,1.2]) {
+    for (const zz of [-2.3,-1.3]) {
+      box(g,"Coffee table leg",[0.13,0.75,0.13],
+          [xx,0.4,zz],mats.darkWood);
+    }
+  }
+  box(g,"Decorative book",[0.75,0.06,0.52],
+      [-0.55,0.97,-1.8],material(0x9f6b4b));
+  cylinder(g,"Plant pot",0.2,0.25,0.35,[1.0,1.08,-1.8],mats.stone);
+
+  // Back cabinet and wall art
+  box(g,"Media cabinet",[3.8,0.75,0.55],[1.6,0.55,4.95],
+      material(0x6c4e3a));
+  box(g,"Television screen",[2.65,1.55,0.12],[1.6,2.3,4.72],
+      material(0x151e2b,0.2,{metalness:0.2}));
+  box(g,"Wall art frame",[1.25,1.45,0.1],[-4.8,3.45,3.8],mats.darkWood);
+  box(g,"Wall art",[1.05,1.25,0.06],[-4.8,3.45,3.71],
+      material(0x8a9d83));
+
+  createLamp(g,-4.5,-1.5);
+  return g;
+}
+
+createHouse(exterior);
+createCar(exterior);
+createTree(exterior,-9,-1,1.05,0);
+createTree(exterior,10,1,1.15,1);
+createTree(exterior,-10,-9,0.82,2);
+createTree(exterior,11,-8,0.9,1);
+createBush(exterior,-6,-5,1.15);
+createBush(exterior,-0.5,-5.5,0.9);
+createBush(exterior,4.5,-5.5,1.0);
+createBush(exterior,8,-4,0.8);
+
+box(exterior,"Driveway",[7,0.13,10],[6,0.08,-7.6],mats.stone);
+createCar(exterior,6,-8.0);
+
+interior.add(createInterior(new THREE.Group()));
+// Keep the room assembly as a child of the interior scene.
+scene.add(interior.children[0]);
+scene.remove(interior.children[0]);
+interior.add(interior.children[0]);
+
+function updateHierarchy() {
+  const list = document.getElementById("hierarchy");
+  list.innerHTML = "";
+  const sceneItem = document.createElement("div");
+  sceneItem.className = "item";
+  sceneItem.innerHTML = '<span class="symbol">⌂</span>Residential scene';
+  list.appendChild(sceneItem);
+
+  assetRoots.filter(a => a.parent === exterior).forEach(asset => {
+    const row = document.createElement("div");
+    row.className = "item";
+    row.innerHTML = '<span class="symbol">◈</span>';
+    row.appendChild(document.createTextNode(asset.name));
+    row.addEventListener("click",()=>selectAsset(asset));
+    list.appendChild(row);
+  });
+
+  document.getElementById("objectCount").textContent =
+    "Assets: " + assetRoots.length;
+}
+
+function selectAsset(asset) {
+  selectedRoot = asset;
+  document.getElementById("selectedName").textContent = asset.name;
+  document.getElementById("selectedDescription").textContent =
+    asset.userData.description || "Scene object.";
+  document.getElementById("objectValue").textContent = asset.userData.type;
+  document.getElementById("geometryValue").textContent =
+    asset.children.length + " components";
+  document.getElementById("materialValue").textContent = "Standard materials";
+  document.querySelectorAll("#hierarchy .item").forEach(el=>el.classList.remove("selected"));
+  [...document.querySelectorAll("#hierarchy .item")].forEach(el=>{
+    if (el.textContent.includes(asset.name)) el.classList.add("selected");
+  });
+}
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+renderer.domElement.addEventListener("pointerdown", event => {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((event.clientX - rect.left)/rect.width)*2-1;
+  pointer.y = -((event.clientY - rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(pointer,camera);
+  const roots = assetRoots.filter(a=>a.visible);
+  const hits = raycaster.intersectObjects(roots,true);
+  if (hits.length) {
+    let obj = hits[0].object;
+    while (obj && !obj.userData.assetRoot) obj = obj.parent;
+    if (obj?.userData.assetRoot) selectAsset(obj.userData.assetRoot);
+  }
+});
+
+function setMode(mode) {
+  currentMode = mode;
+  exterior.visible = mode === "exterior";
+  interior.visible = mode === "interior";
+  document.getElementById("exteriorBtn").classList.toggle("active",mode==="exterior");
+  document.getElementById("interiorBtn").classList.toggle("active",mode==="interior");
+  document.getElementById("sceneName").textContent =
+    mode === "exterior" ? "RESIDENTIAL EXTERIOR / OVERVIEW" : "LIVING ROOM / INTERIOR";
+  document.getElementById("modeValue").textContent =
+    mode.charAt(0).toUpperCase()+mode.slice(1);
+  selectedRoot = null;
+  if (mode === "interior") {
+    camera.position.set(0,5.8,-13);
+    controls.target.set(0,2.2,1.2);
+    controls.maxDistance = 26;
+  } else {
+    camera.position.set(16,12,20);
+    controls.target.set(0,2,0);
+    controls.maxDistance = 65;
+  }
+  controls.update();
+}
+
+function addTree() {
+  const x=(Math.random()-0.5)*15;
+  const z=(Math.random()-0.5)*13;
+  createTree(exterior,x,z,0.75+Math.random()*0.5,
+    Math.floor(Math.random()*3));
+}
+function addBush() {
+  const x=(Math.random()-0.5)*14;
+  const z=(Math.random()-0.5)*13;
+  createBush(exterior,x,z,0.75+Math.random()*0.5);
+}
+function addCar() {
+  createCar(exterior,(Math.random()-0.5)*12,-9-Math.random()*3);
+}
+function addHouse() {
+  const x=(Math.random()-0.5)*28;
+  const z=10+Math.random()*8;
+  createHouse(exterior,x,z);
+}
+function addSofa() {
+  createSofa(interior,Math.random()*2-1,Math.random()*2-1);
+}
+function addLamp() {
+  createLamp(interior,Math.random()*5-2.5,Math.random()*3);
+}
+
+document.getElementById("exteriorBtn").addEventListener("click",()=>setMode("exterior"));
+document.getElementById("interiorBtn").addEventListener("click",()=>setMode("interior"));
+document.getElementById("addTree").addEventListener("click",addTree);
+document.getElementById("addBush").addEventListener("click",addBush);
+document.getElementById("addCar").addEventListener("click",addCar);
+document.getElementById("addHouse").addEventListener("click",addHouse);
+document.getElementById("addSofa").addEventListener("click",addSofa);
+document.getElementById("addLamp").addEventListener("click",addLamp);
+
+document.getElementById("resetBtn").addEventListener("click",()=>{
+  setMode(currentMode);
+});
+
+document.getElementById("screenshotBtn").addEventListener("click",()=>{
+  renderer.render(scene,camera);
+  const link = document.createElement("a");
+  link.download = "genie-adhere-scene.png";
+  link.href = renderer.domElement.toDataURL("image/png");
+  link.click();
+});
+
+document.getElementById("saveBtn").addEventListener("click",()=>{
+  const json = JSON.stringify(scene.toJSON(),null,2);
+  const blob = new Blob([json],{type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "genie-adhere-scene.json";
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+function resize() {
+  const w=viewport.clientWidth;
+  const h=viewport.clientHeight;
+  if (!w || !h) return;
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+}
+window.addEventListener("resize",resize);
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene,camera);
+}
+updateHierarchy();
+resize();
+animate();
+</script>
+
+</body>
+</html>
