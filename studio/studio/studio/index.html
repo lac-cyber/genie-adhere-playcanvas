@@ -495,7 +495,7 @@ function createHouse(parent, x = 0, z = 0) {
   box(g,"Front roof plane",[11.2,0.35,5.35],
       [0,7.45,-2.1],mats.roof,[-0.47,0,0]);
   box(g,"Rear roof plane",[11.2,0.35,5.35],
-      [0,7.45,2.1],[...[]].length ? mats.roof : mats.roof,[0.47,0,0]);
+      [0,7.45,2.1],mats.roof,[0.47,0,0]);
   box(g,"Roof ridge",[11.4,0.25,0.4],
       [0,8.75,0],mats.roof2);
   box(g,"Front fascia",[11.3,0.3,0.25],
@@ -785,10 +785,6 @@ box(exterior,"Driveway",[7,0.13,10],[6,0.08,-7.6],mats.stone);
 createCar(exterior,6,-8.0);
 
 interior.add(createInterior(new THREE.Group()));
-// Keep the room assembly as a child of the interior scene.
-scene.add(interior.children[0]);
-scene.remove(interior.children[0]);
-interior.add(interior.children[0]);
 
 function updateHierarchy() {
   const list = document.getElementById("hierarchy");
