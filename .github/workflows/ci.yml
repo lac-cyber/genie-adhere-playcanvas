@@ -1,49 +1,170 @@
-name: CI baseline
+# Continuous checks for Genie Adhere.
+# Read-only: this workflow never deploys anything and has no access to your Cloudflare secrets.
+name: CI
 
 on:
-  pull_request:
-  push:
-    branches:
-      - main
-      - "chore/**"
+    pull_request:
+    push:
+        branches: [main, "chore/**"]
+    workflow_dispatch:
 
 permissions:
-  contents: read
+    contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    group: ci-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
 
 jobs:
-  type-check:
-    name: Required type-check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Type-check
-        run: npm run type-check
+    typecheck:
+        name: Type-check (required)
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  package-manager-cache: false
+            - name: Install dependencies
+              run: |
+                  if [ -f package-lock.json ]; then
+                      npm ci --no-audit --no-fund
+                  else
+                      echo "No package-lock.json yet: installing the newest versions allowed by package.json"
+                      npm install --no-audit --no-fund
+                  fi
+            - name: Show installed versions
+              run: |
+                  node --version
+                  npm --version
+                  npx wrangler --version
+                  npm ls --depth=0 || true
+            - name: Type-check
+              run: npm run type-check
 
-  quality-informational:
-    name: Informational lint and format checks
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Lint (informational)
-        run: npx oxlint .
-      - name: Format check (informational)
-        run: npx oxfmt --check .
+    advisory:
+        name: Lint, format and generated types (informational)
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  package-manager-cache: false
+            - name: Install dependencies
+              run: |
+                  if [ -f package-lock.json ]; then
+                      npm ci --no-audit --no-fund
+                  else
+                      npm install --no-audit --no-fund
+                  fi
+
+            # Each check below always finishes successfully, so it can never turn the job red.
+            # Its real exit code is saved, shown as a yellow warning, and listed in the summary.
+            - id: lint
+              name: Lint (oxlint)
+              run: |
+                  if npx oxlint . > "$RUNNER_TEMP/lint.log" 2>&1; then
+                      status=0
+                  else
+                      status=$?
+                  fi
+                  cat "$RUNNER_TEMP/lint.log"
+                  echo "status=$status" >> "$GITHUB_OUTPUT"
+                  if [ "$status" -ne 0 ]; then
+                      echo "::warning title=Lint (informational)::oxlint reported problems, exit code $status"
+                  fi
+            - id: format
+              name: Format check (oxfmt)
+              run: |
+                  if npx oxfmt --check . > "$RUNNER_TEMP/format.log" 2>&1; then
+                      status=0
+                  else
+                      status=$?
+                  fi
+                  cat "$RUNNER_TEMP/format.log"
+                  echo "status=$status" >> "$GITHUB_OUTPUT"
+                  if [ "$status" -ne 0 ]; then
+                      echo "::warning title=Format check (informational)::oxfmt flagged files, exit code $status"
+                  fi
+            - id: types
+              name: Generated Worker types are current
+              run: |
+                  if npx wrangler types --check > "$RUNNER_TEMP/types.log" 2>&1; then
+                      status=0
+                  else
+                      status=$?
+                  fi
+                  cat "$RUNNER_TEMP/types.log"
+                  echo "status=$status" >> "$GITHUB_OUTPUT"
+                  if [ "$status" -ne 0 ]; then
+                      echo "::warning title=Generated types (informational)::wrangler types --check reported a difference, exit code $status"
+                  fi
+            - name: Summary
+              if: always()
+              env:
+                  LINT: ${{ steps.lint.outputs.status }}
+                  FORMAT: ${{ steps.format.outputs.status }}
+                  TYPES: ${{ steps.types.outputs.status }}
+              run: |
+                  label() {
+                      if [ -z "$1" ]; then echo "Did not run"
+                      elif [ "$1" = "0" ]; then echo "Passed"
+                      else echo "Needs attention (exit code $1)"
+                      fi
+                  }
+                  {
+                      echo "### Informational checks (these never fail the build)"
+                      echo ""
+                      echo "| Check | Result |"
+                      echo "|---|---|"
+                      echo "| Lint (oxlint) | $(label "$LINT") |"
+                      echo "| Format check (oxfmt) | $(label "$FORMAT") |"
+                      echo "| Generated Worker types current | $(label "$TYPES") |"
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            # TEMPORARY: oxfmt cannot be run outside GitHub, so this step asks oxfmt itself how this
+            # workflow file should be formatted. It copies this file and the formatter settings into
+            # a separate folder outside the checkout and formats ONLY that copy, using the oxfmt
+            # already installed above. The checked-out repository is never modified by this step.
+            # Remove this step once it reports "already matches".
+            - name: Show how oxfmt would format this workflow file (temporary)
+              if: always()
+              run: |
+                  copy="$RUNNER_TEMP/oxfmt-copy"
+                  if {
+                      mkdir -p "$copy/.github/workflows" &&
+                      cp .github/workflows/ci.yml "$copy/.github/workflows/ci.yml" &&
+                      cp .oxfmtrc.json "$copy/.oxfmtrc.json" &&
+                      (cd "$copy" && "$GITHUB_WORKSPACE/node_modules/.bin/oxfmt" --write .github/workflows/ci.yml)
+                  } > "$RUNNER_TEMP/oxfmt-write.log" 2>&1; then
+                      wrote=0
+                  else
+                      wrote=$?
+                  fi
+                  if diff -u .github/workflows/ci.yml "$copy/.github/workflows/ci.yml" > "$RUNNER_TEMP/ci.yml.diff"; then
+                      same=1
+                  else
+                      same=0
+                  fi
+                  {
+                      echo ""
+                      echo "### Temporary: formatting of ci.yml itself"
+                      echo ""
+                      if [ "$wrote" -ne 0 ]; then
+                          echo "oxfmt could not be run on the copy (exit code $wrote):"
+                          echo '```'
+                          cat "$RUNNER_TEMP/oxfmt-write.log"
+                          echo '```'
+                      elif [ "$same" = "1" ]; then
+                          echo "ci.yml already matches oxfmt formatting. This step can now be removed."
+                      else
+                          echo "oxfmt would change ci.yml as shown below. Only a copy was formatted."
+                          echo '```diff'
+                          cat "$RUNNER_TEMP/ci.yml.diff"
+                          echo '```'
+                      fi
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  cat "$RUNNER_TEMP/ci.yml.diff" || true
