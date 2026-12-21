@@ -908,15 +908,33 @@ document.getElementById("screenshotBtn").addEventListener("click",()=>{
   link.click();
 });
 
+// scene.toJSON() copies each object's userData by reference, and every asset part carries a
+// back-pointer (userData.assetRoot) to its asset group. JSON.stringify cannot serialise that
+// circular link, so the export is built from a cleaned copy of the JSON tree. The live scene,
+// selection and hierarchy are never modified; only assetRoot is left out of the exported file.
+function exportableSceneJSON() {
+  const json = scene.toJSON();
+  const clean = node => {
+    if (node.userData) {
+      const { assetRoot: _assetRoot, ...rest } = node.userData;
+      if (Object.keys(rest).length) node.userData = rest;
+      else delete node.userData;
+    }
+    if (node.children) node.children.forEach(clean);
+  };
+  clean(json.object);
+  return json;
+}
+
 document.getElementById("saveBtn").addEventListener("click",()=>{
-  const json = JSON.stringify(scene.toJSON(),null,2);
+  const json = JSON.stringify(exportableSceneJSON(),null,2);
   const blob = new Blob([json],{type:"application/json"});
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = "genie-adhere-scene.json";
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 
 function resize() {
