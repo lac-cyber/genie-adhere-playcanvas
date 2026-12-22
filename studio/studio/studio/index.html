@@ -763,127 +763,169 @@ function branchBetween(parent,a,b,r,mat) {
 }
 
 function createLeafGeometry() {
+  // A small, gently curved leaf silhouette. Instancing keeps dense foliage
+  // practical on lower-powered Chromebook hardware.
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.bezierCurveTo(0.18, 0.16, 0.42, 0.16, 0.58, 0);
-  shape.bezierCurveTo(0.42, -0.16, 0.18, -0.16, 0, 0);
-  return new THREE.ShapeGeometry(shape, 8);
+  shape.moveTo(-0.5, 0);
+  shape.bezierCurveTo(-0.22, 0.34, 0.24, 0.34, 0.5, 0);
+  shape.bezierCurveTo(0.22, -0.3, -0.22, -0.3, -0.5, 0);
+  const geometry = new THREE.ShapeGeometry(shape, 6);
+  geometry.translate(0.5, 0, 0);
+  return geometry;
 }
 
 const individualLeafGeometry = createLeafGeometry();
 const individualLeafMaterials = [
-  material(0x426f3d, 0.88, { side: THREE.DoubleSide }),
-  material(0x568747, 0.9, { side: THREE.DoubleSide }),
-  material(0x739d55, 0.9, { side: THREE.DoubleSide }),
-  material(0x8ba95d, 0.92, { side: THREE.DoubleSide }),
-  material(0x365f38, 0.9, { side: THREE.DoubleSide })
+  material(0x294f2b, 0.94, { side: THREE.DoubleSide }),
+  material(0x356536, 0.92, { side: THREE.DoubleSide }),
+  material(0x427b3c, 0.91, { side: THREE.DoubleSide }),
+  material(0x568b45, 0.9, { side: THREE.DoubleSide }),
+  material(0x6c9850, 0.93, { side: THREE.DoubleSide })
 ];
+
+function seededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function addInstancedFoliage(parent, options) {
+  const { count, center, radii, seed, sizeMin, sizeMax } = options;
+  const random = seededRandom(seed);
+  const buckets = individualLeafMaterials.map(() => []);
+  const dummy = new THREE.Object3D();
+
+  for (let i = 0; i < count; i++) {
+    // Evenly dispersed points inside an irregular ellipsoid create a dense,
+    // continuous canopy rather than a handful of separate cartoon blobs.
+    const azimuth = random() * Math.PI * 2;
+    const vertical = random() * 2 - 1;
+    const ring = Math.sqrt(Math.max(0, 1 - vertical * vertical));
+    const radial = Math.pow(random(), 0.62);
+    const x = Math.cos(azimuth) * ring * radial;
+    const z = Math.sin(azimuth) * ring * radial;
+    const y = vertical * radial;
+
+    dummy.position.set(
+      center[0] + x * radii[0],
+      center[1] + y * radii[1],
+      center[2] + z * radii[2]
+    );
+    const size = sizeMin + random() * (sizeMax - sizeMin);
+    dummy.scale.set(size * (0.85 + random() * 0.35), size * (0.62 + random() * 0.45), 1);
+    dummy.rotation.set(
+      (random() - 0.5) * 1.5,
+      random() * Math.PI * 2,
+      (random() - 0.5) * 1.5
+    );
+    dummy.updateMatrix();
+    buckets[Math.floor(random() * buckets.length)].push(dummy.matrix.clone());
+  }
+
+  buckets.forEach((matrices, index) => {
+    if (!matrices.length) return;
+    const mesh = new THREE.InstancedMesh(
+      individualLeafGeometry,
+      individualLeafMaterials[index],
+      matrices.length
+    );
+    matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = "Dense natural foliage leaves";
+    parent.add(mesh);
+  });
+}
 
 function createTree(parent,x=0,z=0,scale=1,variant=0) {
   const g = new THREE.Group();
   g.position.set(x,0,z);
   g.scale.setScalar(scale);
-  const trunkMat = material(0x735039);
-  const twigMat = material(0x65462f);
-  const leafMaterials = [mats.leaf,mats.leaf2,material(0x3e6942)];
-  cylinder(g,"Tapered tree trunk",0.24,0.42,3.5,[0,1.75,0],trunkMat);
+  const random = seededRandom(4200 + variant * 997 + Math.round((x + z) * 31));
+  const trunkMat = material(0x59402d, 0.96);
+  const branchMat = material(0x654832, 0.96);
+  const twigMat = material(0x76543a, 0.98);
 
-  const branches = [
-    [[0,1.5,0],[-1.05,3.2,0.1]],
-    [[0,2.0,0],[0.9,3.7,0.15]],
-    [[0,2.4,0],[0.1,4.5,-0.2]],
-    [[0,2.7,0],[-0.6,3.9,-0.9]],
-    [[0,2.3,0],[0.75,3.5,0.9]],
-    [[0,3.0,0],[-1.45,4.05,-0.55]],
-    [[0,3.1,0],[1.35,4.25,0.65]],
-    [[0,3.3,0],[-0.25,5.0,0.25]]
+  // A tapered, slightly irregular trunk with a branching crown.
+  cylinder(g,"Natural tree trunk",0.18,0.38,4.1,[0,2.05,0],trunkMat);
+  const mainBranches = [
+    [[0,1.65,0],[-1.45,3.45,0.15]],
+    [[0,2.0,0],[1.5,3.65,0.2]],
+    [[0,2.25,0],[0.15,4.65,-0.25]],
+    [[0,2.55,0],[-0.95,4.15,-1.15]],
+    [[0,2.35,0],[0.9,4.0,1.2]],
+    [[0,2.9,0],[-1.55,4.55,-0.65]],
+    [[0,3.0,0],[1.45,4.65,0.85]],
+    [[0,3.15,0],[-0.25,5.25,0.25]]
   ];
-  for (const [a,b] of branches) {
-    branchBetween(g,a,b,0.14,trunkMat);
-    const mid = [
-      (a[0]+b[0])*0.55,
-      (a[1]+b[1])*0.55,
-      (a[2]+b[2])*0.55
-    ];
-    branchBetween(g,mid,[b[0]*1.18,b[1]+0.42,b[2]*1.18],0.045,twigMat);
+  for (const [a,b] of mainBranches) {
+    branchBetween(g,a,b,0.105,branchMat);
+    const direction = new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    const mid = new THREE.Vector3(...a).addScaledVector(direction,0.58);
+    for (const side of [-1,1]) {
+      const tip = mid.clone().add(new THREE.Vector3(
+        side * (0.38 + random() * 0.28),
+        0.35 + random() * 0.42,
+        (random() - 0.5) * 0.8
+      ));
+      branchBetween(g,mid.toArray(),tip.toArray(),0.035,twigMat);
+      const twigTip = tip.clone().add(new THREE.Vector3(
+        (random() - 0.5) * 0.5, 0.35 + random() * 0.25,
+        (random() - 0.5) * 0.5
+      ));
+      branchBetween(g,tip.toArray(),twigTip.toArray(),0.018,twigMat);
+    }
   }
 
-  // Smaller inner foliage gives the canopy depth behind the individual leaves.
-  const clusters = [
-    [-1.1,3.35,0.1,0.72],[-0.3,4.4,0,0.78],
-    [0.85,3.75,0.1,0.76],[0.1,3.6,-0.95,0.68],
-    [0.7,3.6,0.95,0.7],[-0.5,4.65,-0.6,0.62],
-    [0.75,4.45,-0.5,0.62],[-0.9,4.1,0.7,0.62]
-  ];
-  clusters.forEach((c,i)=>{
-    const cluster = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(c[3],1),
-      leafMaterials[(i+variant)%leafMaterials.length]
-    );
-    cluster.position.set(c[0],c[1],c[2]);
-    cluster.scale.set(1,0.88,1.05);
-    cluster.castShadow = true;
-    cluster.receiveShadow = true;
-    cluster.name = "Inner foliage cluster";
-    g.add(cluster);
+  // Dense small leaves wrap the branch network as one connected, rounded but
+  // naturally uneven canopy. No oversized polygon clumps remain.
+  addInstancedFoliage(g,{
+    count: 1050,
+    center: [0,4.05,0],
+    radii: [1.95,1.42,1.85],
+    seed: 8100 + variant * 173,
+    sizeMin: 0.105,
+    sizeMax: 0.19
   });
 
-  // Individual pointed leaves form a visibly layered canopy around the branches.
-  // A deterministic distribution keeps every preview and exported scene consistent.
-  const leafCount = 112;
-  for (let i = 0; i < leafCount; i++) {
-    const t = i * 2.399963229728653;
-    const vertical = ((i * 37) % leafCount) / (leafCount - 1);
-    const radius = 0.72 + 0.62 * Math.sin(Math.PI * vertical);
-    const leaf = new THREE.Mesh(
-      individualLeafGeometry,
-      individualLeafMaterials[(i + variant * 2) % individualLeafMaterials.length]
-    );
-    leaf.position.set(
-      Math.cos(t) * radius,
-      3.25 + vertical * 1.75,
-      Math.sin(t) * radius
-    );
-    const size = 0.72 + ((i * 13) % 7) * 0.075;
-    leaf.scale.set(size, size * (0.72 + (i % 3) * 0.12), size);
-    leaf.rotation.set(
-      (i % 7) * 0.18 - 0.5,
-      t,
-      Math.sin(t * 0.7) * 0.65
-    );
-    leaf.castShadow = true;
-    leaf.receiveShadow = true;
-    leaf.name = "Individual tree leaf";
-    g.add(leaf);
-  }
-
-  return addAsset(parent,g,"Detailed leafy tree",
-    "Branching trunk, smaller inner foliage and more than one hundred visible individual leaves with varied green tones.",
+  return addAsset(parent,g,"Natural leafy tree",
+    "Branching wood structure with over one thousand small, overlapping instanced leaves forming a dense, varied canopy.",
     "Vegetation");
 }
 
 function createBush(parent,x=0,z=0,scale=1) {
   const g = new THREE.Group();
-  g.position.set(x,0.2,z);
+  g.position.set(x,0.08,z);
   g.scale.setScalar(scale);
-  const shapes = [
-    [-0.45,0.45,0,0.58],[0,0.62,0.15,0.67],
-    [0.5,0.43,0,0.58],[-0.1,0.5,-0.4,0.58],
-    [0.35,0.55,0.4,0.55]
-  ];
-  shapes.forEach((c,i)=>{
-    const leaf = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(c[3],1),
-      i%2 ? mats.leaf2 : mats.leaf
-    );
-    leaf.position.set(c[0],c[1],c[2]);
-    leaf.castShadow = true;
-    leaf.receiveShadow = true;
-    leaf.name = "Shrub foliage cluster";
-    g.add(leaf);
+  const stemMat = material(0x5d4932,0.98);
+
+  // A low network of thin woody stems sits inside the shrub rather than
+  // leaving the old five-piece dodecahedron cluster silhouette.
+  for (let i = 0; i < 9; i++) {
+    const angle = i * 2.399963229728653;
+    const end = [
+      Math.cos(angle) * (0.48 + (i % 3) * 0.12),
+      0.72 + (i % 4) * 0.11,
+      Math.sin(angle) * (0.42 + (i % 2) * 0.14)
+    ];
+    branchBetween(g,[0,0.12,0],end,0.025,stemMat);
+  }
+
+  // Compact, overlapping leaves create a continuous garden shrub silhouette.
+  addInstancedFoliage(g,{
+    count: 420,
+    center: [0,0.62,0],
+    radii: [0.92,0.58,0.78],
+    seed: 19200 + Math.round((x + z) * 23),
+    sizeMin: 0.085,
+    sizeMax: 0.15
   });
-  return addAsset(parent,g,"Organic garden shrub",
-    "Overlapping irregular foliage clusters with varied colour and depth.",
+
+  return addAsset(parent,g,"Natural dense garden bush",
+    "Low woody stems covered in hundreds of small overlapping leaves with natural colour variation.",
     "Vegetation");
 }
 
