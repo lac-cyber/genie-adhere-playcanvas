@@ -849,50 +849,80 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   const branchMat = material(0x654832, 0.96);
   const twigMat = material(0x76543a, 0.98);
 
-  // A tapered, slightly irregular trunk with a branching crown.
-  cylinder(g,"Natural tree trunk",0.18,0.38,4.1,[0,2.05,0],trunkMat);
+  // A broad root flare makes the trunk feel planted rather than pole-like.
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2 + random() * 0.3;
+    const rootEnd = [
+      Math.cos(angle) * (0.62 + random() * 0.18),
+      0.06,
+      Math.sin(angle) * (0.62 + random() * 0.18)
+    ];
+    branchBetween(g,[0,0.42,0],rootEnd,0.105,branchMat);
+  }
+
+  // Slightly irregular trunk with a few bends, rather than a perfectly
+  // uniform pole. The main leader continues upward through the crown.
+  branchBetween(g,[0,0,0],[0.035,1.35,0.025],0.34,trunkMat);
+  branchBetween(g,[0.035,1.35,0.025],[-0.055,2.7,0.08],0.27,trunkMat);
+  branchBetween(g,[-0.055,2.7,0.08],[0.04,4.15,-0.035],0.19,trunkMat);
+  branchBetween(g,[0.04,4.15,-0.035],[0.12,5.25,0.02],0.115,branchMat);
+
+  // Uneven primary limbs spread from different heights and directions.
   const mainBranches = [
-    [[0,1.65,0],[-1.45,3.45,0.15]],
-    [[0,2.0,0],[1.5,3.65,0.2]],
-    [[0,2.25,0],[0.15,4.65,-0.25]],
-    [[0,2.55,0],[-0.95,4.15,-1.15]],
-    [[0,2.35,0],[0.9,4.0,1.2]],
-    [[0,2.9,0],[-1.55,4.55,-0.65]],
-    [[0,3.0,0],[1.45,4.65,0.85]],
-    [[0,3.15,0],[-0.25,5.25,0.25]]
+    [[0,1.45,0],[-1.65,3.35,0.25]],
+    [[0.02,1.85,0],[1.55,3.45,0.45]],
+    [[-0.02,2.2,0],[-0.35,3.85,-1.55]],
+    [[0.02,2.55,0],[1.0,4.0,1.45]],
+    [[-0.02,2.9,0],[-1.7,4.45,-0.8]],
+    [[0.02,3.15,0],[1.55,4.7,-0.95]],
+    [[0.03,3.45,0],[-0.95,4.85,1.05]],
+    [[0.04,3.55,0],[0.75,5.05,0.9]]
   ];
+
+  const leafClusters = [];
   for (const [a,b] of mainBranches) {
-    branchBetween(g,a,b,0.105,branchMat);
+    branchBetween(g,a,b,0.12 + random() * 0.035,branchMat);
     const direction = new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
-    const mid = new THREE.Vector3(...a).addScaledVector(direction,0.58);
-    for (const side of [-1,1]) {
-      const tip = mid.clone().add(new THREE.Vector3(
-        side * (0.38 + random() * 0.28),
-        0.35 + random() * 0.42,
-        (random() - 0.5) * 0.8
+    // Several secondary limbs emerge along each primary limb. Their lengths,
+    // angles and bends vary so the silhouette is not mirrored or mechanical.
+    for (let j = 0; j < 3; j++) {
+      const t = 0.32 + j * 0.22 + random() * 0.08;
+      const base = new THREE.Vector3(...a).addScaledVector(direction,t);
+      const side = random() < 0.5 ? -1 : 1;
+      const fork = base.clone().add(new THREE.Vector3(
+        side * (0.38 + random() * 0.48),
+        0.28 + random() * 0.62,
+        (random() - 0.5) * 0.9
       ));
-      branchBetween(g,mid.toArray(),tip.toArray(),0.035,twigMat);
-      const twigTip = tip.clone().add(new THREE.Vector3(
-        (random() - 0.5) * 0.5, 0.35 + random() * 0.25,
-        (random() - 0.5) * 0.5
-      ));
-      branchBetween(g,tip.toArray(),twigTip.toArray(),0.018,twigMat);
+      branchBetween(g,base.toArray(),fork.toArray(),0.045 + random() * 0.018,branchMat);
+
+      for (let k = 0; k < 2; k++) {
+        const twigBase = base.clone().lerp(fork,0.48 + random() * 0.28);
+        const twigTip = twigBase.clone().add(new THREE.Vector3(
+          (random() - 0.5) * 0.75,
+          0.22 + random() * 0.42,
+          (random() - 0.5) * 0.75
+        ));
+        branchBetween(g,twigBase.toArray(),twigTip.toArray(),0.018 + random() * 0.012,twigMat);
+        leafClusters.push(twigTip.toArray());
+      }
+      leafClusters.push(fork.toArray());
     }
   }
 
-  // Dense small leaves wrap the branch network as one connected, rounded but
-  // naturally uneven canopy. No oversized polygon clumps remain.
+  // Small leaf clusters follow the outer branch tips, with a fuller inner
+  // canopy behind them. This breaks up the single-ball tree silhouette.
   addInstancedFoliage(g,{
-    count: 9000,
-    center: [0,4.05,0],
-    radii: [1.95,1.42,1.85],
+    count: 12000,
+    center: [0,3.85,0],
+    radii: [2.05,1.55,1.95],
     seed: 8100 + variant * 173,
-    sizeMin: 0.14,
-    sizeMax: 0.24
+    sizeMin: 0.12,
+    sizeMax: 0.205
   });
 
   return addAsset(parent,g,"Natural leafy tree",
-    "Branching wood structure wrapped in thousands of overlapping leaves for a thick, full, naturally varied canopy.",
+    "Irregular branching tree with a flared root base, varied limbs, fine twigs and a thick, layered canopy of overlapping leaves.",
     "Vegetation");
 }
 
@@ -916,7 +946,7 @@ function createBush(parent,x=0,z=0,scale=1) {
 
   // Compact, overlapping leaves create a continuous garden shrub silhouette.
   addInstancedFoliage(g,{
-    count: 5000,
+    count: 6200,
     center: [0,0.62,0],
     radii: [0.92,0.58,0.78],
     seed: 19200 + Math.round((x + z) * 23),
