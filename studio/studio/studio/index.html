@@ -883,16 +883,16 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   // Dense small leaves wrap the branch network as one connected, rounded but
   // naturally uneven canopy. No oversized polygon clumps remain.
   addInstancedFoliage(g,{
-    count: 5200,
+    count: 9000,
     center: [0,4.05,0],
     radii: [1.95,1.42,1.85],
     seed: 8100 + variant * 173,
-    sizeMin: 0.115,
-    sizeMax: 0.205
+    sizeMin: 0.14,
+    sizeMax: 0.24
   });
 
   return addAsset(parent,g,"Natural leafy tree",
-    "Branching wood structure with over one thousand small, overlapping instanced leaves forming a dense, varied canopy.",
+    "Branching wood structure wrapped in thousands of overlapping leaves for a thick, full, naturally varied canopy.",
     "Vegetation");
 }
 
@@ -916,16 +916,16 @@ function createBush(parent,x=0,z=0,scale=1) {
 
   // Compact, overlapping leaves create a continuous garden shrub silhouette.
   addInstancedFoliage(g,{
-    count: 2600,
+    count: 5000,
     center: [0,0.62,0],
     radii: [0.92,0.58,0.78],
     seed: 19200 + Math.round((x + z) * 23),
-    sizeMin: 0.095,
-    sizeMax: 0.165
+    sizeMin: 0.12,
+    sizeMax: 0.20
   });
 
   return addAsset(parent,g,"Natural dense garden bush",
-    "Low woody stems covered in hundreds of small overlapping leaves with natural colour variation.",
+    "Low woody stems densely covered in thousands of overlapping leaves with natural colour variation.",
     "Vegetation");
 }
 
