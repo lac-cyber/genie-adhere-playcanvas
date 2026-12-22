@@ -337,7 +337,8 @@ sun.shadow.bias = -0.0003;
 scene.add(sun);
 
 const groundMat = new THREE.MeshStandardMaterial({
-  color: 0x738d64, roughness: 1
+  color: 0x738d64, roughness: 1,
+  map: surfaceTexture("grass", 24, 24)
 });
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(120, 120), groundMat
@@ -348,7 +349,10 @@ scene.add(ground);
 
 const road = new THREE.Mesh(
   new THREE.BoxGeometry(120, 0.06, 8),
-  new THREE.MeshStandardMaterial({ color: 0x444b53, roughness: 0.95 })
+  new THREE.MeshStandardMaterial({
+    color: 0x444b53, roughness: 0.98,
+    map: surfaceTexture("asphalt", 18, 2)
+  })
 );
 road.position.set(0, 0.035, -13);
 road.receiveShadow = true;
@@ -383,14 +387,87 @@ function material(color, roughness = 0.8, extra = {}) {
   });
 }
 
+// Small generated surface maps add subtle material detail without external
+// downloads. They are deliberately low-resolution and repeatable for Chromebook
+// performance; geometry, asset controls and export remain unchanged.
+function surfaceTexture(kind, repeatX = 2, repeatY = 2) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  const palettes = {
+    siding: ["#d9c6a9", "#cbb795", "#e5d5bd"],
+    shingles: ["#263847", "#354b5c", "#405568"],
+    stone: ["#898b82", "#a3a49a", "#777b74"],
+    grass: ["#657e55", "#789265", "#526d49"],
+    asphalt: ["#343b42", "#41484e", "#292f35"]
+  };
+  const colors = palettes[kind] || palettes.stone;
+  ctx.fillStyle = colors[0];
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (kind === "siding") {
+    for (let y = 0; y < 256; y += 32) {
+      ctx.fillStyle = y % 64 === 0 ? colors[1] : colors[2];
+      ctx.fillRect(0, y, 256, 2);
+      ctx.fillStyle = "rgba(65,48,31,0.10)";
+      ctx.fillRect(0, y + 3, 256, 1);
+      for (let x = (y / 32 % 2) * 32; x < 256; x += 64) {
+        ctx.fillStyle = "rgba(55,43,31,0.13)";
+        ctx.fillRect(x, y + 5, 1, 24);
+      }
+    }
+  } else if (kind === "shingles") {
+    for (let row = 0; row < 8; row++) {
+      const y = row * 32;
+      const offset = row % 2 ? -32 : 0;
+      for (let x = offset; x < 288; x += 64) {
+        ctx.fillStyle = colors[(row + Math.floor(x / 64)) % colors.length];
+        ctx.fillRect(x + 1, y + 1, 62, 29);
+        ctx.fillStyle = "rgba(8,15,22,0.32)";
+        ctx.fillRect(x, y + 29, 64, 3);
+        ctx.fillRect(x + 62, y, 2, 29);
+      }
+    }
+  } else {
+    for (let i = 0; i < 1150; i++) {
+      const x = (i * 73) % 256;
+      const y = (i * 137) % 256;
+      ctx.fillStyle = colors[i % colors.length];
+      if (kind === "grass") {
+        ctx.globalAlpha = 0.24;
+        ctx.fillRect(x, y, 1, 5 + (i % 5));
+      } else {
+        ctx.globalAlpha = kind === "asphalt" ? 0.28 : 0.2;
+        ctx.fillRect(x, y, 1 + (i % 3), 1 + (i % 2));
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+  return texture;
+}
+
+const sidingMap = surfaceTexture("siding", 2, 2);
+const roofMap = surfaceTexture("shingles", 2, 2);
+const stoneMap = surfaceTexture("stone", 2, 2);
+const grassMap = surfaceTexture("grass", 12, 12);
+const asphaltMap = surfaceTexture("asphalt", 10, 2);
+
 const mats = {
-  wall: material(0xe7d4b6),
-  cream: material(0xf3e6cf),
-  trim: material(0xf9f1e3),
-  roof: material(0x344557),
-  roof2: material(0x44596b),
-  wood: material(0x815d43),
-  darkWood: material(0x4d392e),
+  wall: material(0xe7d4b6, 0.92, { map: sidingMap }),
+  cream: material(0xf3e6cf, 0.88),
+  trim: material(0xf9f1e3, 0.72),
+  roof: material(0x344557, 0.94, { map: roofMap }),
+  roof2: material(0x44596b, 0.88, { map: roofMap }),
+  wood: material(0x815d43, 0.82),
+  darkWood: material(0x4d392e, 0.86),
   glass: material(0x78b6cf, 0.18, {
     metalness: 0.15, transparent: true, opacity: 0.75
   }),
@@ -398,7 +475,7 @@ const mats = {
   green: material(0x4c7045),
   leaf: material(0x557e4c),
   leaf2: material(0x72985b),
-  stone: material(0x9a9b91),
+  stone: material(0x9a9b91, 0.96, { map: stoneMap }),
   fabric: material(0x537b9b),
   cushion: material(0x799cb2),
   gold: material(0xc6a56b, 0.35, { metalness: 0.5 })
