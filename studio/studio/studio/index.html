@@ -896,15 +896,32 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   const branchMat = material(0x654832, 0.96);
   const twigMat = material(0x76543a, 0.98);
 
-  // A broad root flare makes the trunk feel planted rather than pole-like.
-  for (let i = 0; i < 5; i++) {
-    const angle = (i / 5) * Math.PI * 2 + random() * 0.3;
-    const rootEnd = [
-      Math.cos(angle) * (0.62 + random() * 0.18),
-      0.06,
-      Math.sin(angle) * (0.62 + random() * 0.18)
-    ];
-    branchBetween(g,[0,0.42,0],rootEnd,0.105,branchMat);
+  // Layered, tapered surface roots blend the trunk into the ground.
+  // Keep the original random calls for the first five roots so the approved
+  // trunk, branches and foliage retain their exact seeded layout.
+  for (let i = 0; i < 9; i++) {
+    const jitter = i < 5 ? random() * 0.3 : Math.sin(i * 2.17) * 0.11;
+    const lengthA = i < 5 ? random() : 0.5 + 0.5 * Math.sin(i * 1.73);
+    const lengthB = i < 5 ? random() : 0.5 + 0.5 * Math.cos(i * 1.31);
+    const angle = (i / 9) * Math.PI * 2 + jitter;
+    const reach = 0.72 + lengthA * 0.22;
+    const sideReach = 0.72 + lengthB * 0.22;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    const rootMid = [dx * 0.32, 0.19 + lengthA * 0.035, dz * 0.32];
+    const rootEnd = [dx * reach, 0.025, dz * sideReach];
+    branchBetween(g,[0,0.31,0],rootMid,0.17,branchMat);
+    branchBetween(g,rootMid,rootEnd,0.105,branchMat);
+    if (i % 2 === 0) {
+      const forkStart = [dx * 0.43,0.13,dz * 0.43];
+      const forkAngle = angle + (i % 4 === 0 ? 0.42 : -0.42);
+      const forkEnd = [
+        Math.cos(forkAngle) * (0.48 + lengthA * 0.12),
+        0.035,
+        Math.sin(forkAngle) * (0.48 + lengthB * 0.12)
+      ];
+      branchBetween(g,forkStart,forkEnd,0.065,branchMat);
+    }
   }
 
   // Slightly irregular trunk with a few bends, rather than a perfectly
