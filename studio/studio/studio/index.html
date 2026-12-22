@@ -1037,19 +1037,30 @@ function createSofa(parent,x=0,z=0) {
   g.position.set(x,0,z);
   const fabric = material(0x4b718f,0.88);
   const cushionMat = material(0x7597ad,0.95);
+  const pillowMat = material(0xb7a18a,0.96);
+  const seamMat = material(0x38566d,0.98);
   const legs = material(0x493b31);
   box(g,"Sofa support frame",[4.5,0.55,1.8],[0,0.65,0],fabric);
   box(g,"Seat upholstery",[4.65,0.28,1.9],[0,1.0,0],fabric);
   for (const cx of [-1.42,0,1.42]) {
     box(g,"Separate seat cushion",[1.32,0.34,1.48],
         [cx,1.27,-0.02],cushionMat);
+    box(g,"Seat cushion front seam",[1.12,0.025,0.025],
+        [cx,1.435,-0.755],seamMat);
     box(g,"Separate back cushion",[1.32,1.28,0.38],
         [cx,1.88,0.68],fabric);
+    box(g,"Back cushion inset panel",[1.08,0.025,0.025],
+        [cx,1.88,0.475],seamMat);
   }
   box(g,"Left padded armrest",[0.55,1.48,1.75],
       [-2.0,1.32,-0.02],fabric);
   box(g,"Right padded armrest",[0.55,1.48,1.75],
       [2.0,1.32,-0.02],fabric);
+  // Soft contrasting throw pillows add a lived-in, film-quality finish.
+  box(g,"Left throw pillow",[0.72,0.72,0.24],
+      [-1.55,1.88,0.36],pillowMat,[0.12,0,-0.2]);
+  box(g,"Right throw pillow",[0.72,0.72,0.24],
+      [1.55,1.88,0.36],pillowMat,[-0.1,0,0.18]);
 
   for (const lx of [-1.8,1.8]) {
     for (const lz of [-0.65,0.65]) {
@@ -1057,7 +1068,7 @@ function createSofa(parent,x=0,z=0) {
     }
   }
   return addAsset(parent,g,"Detailed upholstered sofa",
-    "Support frame, individual seat cushions, back cushions, armrests, upholstery and legs.",
+    "Upholstered frame, separate seat and back cushions, stitched seams, throw pillows, armrests and wooden legs.",
     "Furniture");
 }
 
