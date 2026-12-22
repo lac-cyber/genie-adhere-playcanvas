@@ -291,6 +291,7 @@ footer {
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const viewport = document.getElementById("viewport");
 const scene = new THREE.Scene();
@@ -486,6 +487,19 @@ const mats = {
 function box(parent, name, size, position, mat, rotation = [0,0,0]) {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(size[0], size[1], size[2]), mat
+  );
+  mesh.name = name;
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function roundedBox(parent, name, size, position, mat, radius = 0.12, rotation = [0,0,0]) {
+  const mesh = new THREE.Mesh(
+    new RoundedBoxGeometry(size[0], size[1], size[2], 5, radius), mat
   );
   mesh.name = name;
   mesh.position.set(...position);
@@ -1040,42 +1054,42 @@ function createSofa(parent,x=0,z=0) {
   const pillowMat = material(0xb7a18a,0.96);
   const seamMat = material(0x38566d,0.98);
   const legs = material(0x493b31);
-  box(g,"Sofa support frame",[4.5,0.55,1.8],[0,0.65,0],fabric);
-  box(g,"Seat upholstery",[4.65,0.28,1.9],[0,1.0,0],fabric);
+
+  // Soft, rounded upholstery replaces the previous hard-edged box shapes.
+  roundedBox(g,"Sofa upholstered base",[4.5,0.62,1.82],[0,0.69,0],fabric,0.24);
   for (const cx of [-1.42,0,1.42]) {
-    box(g,"Separate seat cushion",[1.32,0.34,1.48],
-        [cx,1.27,-0.02],cushionMat);
-    box(g,"Seat cushion front seam",[1.12,0.025,0.025],
-        [cx,1.435,-0.755],seamMat);
-    box(g,"Separate back cushion",[1.32,1.28,0.38],
-        [cx,1.88,0.68],fabric);
-    box(g,"Back cushion inset panel",[1.08,0.025,0.025],
-        [cx,1.88,0.475],seamMat);
-    // More visible tailored upholstery: raised piping around each back cushion.
-    for (const edgeX of [-0.61,0.61]) {
-      box(g,"Back cushion vertical piping",[0.035,1.12,0.035],
-          [cx+edgeX,1.88,0.445],pillowMat);
+    roundedBox(g,"Plump seat cushion",[1.38,0.38,1.52],
+        [cx,1.12,-0.02],cushionMat,0.17);
+    roundedBox(g,"Seat cushion front piping",[1.13,0.035,0.035],
+        [cx,1.30,-0.77],pillowMat,0.016);
+    roundedBox(g,"Soft back cushion",[1.38,1.25,0.48],
+        [cx,1.82,0.63],fabric,0.19);
+    roundedBox(g,"Back cushion inset seam",[1.08,0.025,0.025],
+        [cx,1.84,0.375],seamMat,0.012);
+    for (const edgeX of [-0.62,0.62]) {
+      roundedBox(g,"Back cushion raised piping",[0.035,1.06,0.035],
+          [cx+edgeX,1.82,0.37],pillowMat,0.016);
     }
-    box(g,"Back cushion top piping",[1.22,0.035,0.035],
-        [cx,2.49,0.445],pillowMat);
-    // Small fabric-covered tuft buttons add depth without changing the sofa silhouette.
+    roundedBox(g,"Back cushion top piping",[1.18,0.035,0.035],
+        [cx,2.43,0.37],pillowMat,0.016);
     for (const buttonX of [-0.25,0.25]) {
       const tuft = new THREE.Mesh(
-        new THREE.SphereGeometry(0.065,12,8), pillowMat);
-      tuft.position.set(cx+buttonX,1.91,0.435);
+        new THREE.SphereGeometry(0.065,16,12), pillowMat);
+      tuft.position.set(cx+buttonX,1.88,0.365);
       tuft.name = "Back cushion fabric tuft";
+      tuft.castShadow = true;
       g.add(tuft);
     }
   }
-  box(g,"Left padded armrest",[0.55,1.48,1.75],
-      [-2.0,1.32,-0.02],fabric);
-  box(g,"Right padded armrest",[0.55,1.48,1.75],
-      [2.0,1.32,-0.02],fabric);
-  // Soft contrasting throw pillows add a lived-in, film-quality finish.
-  box(g,"Left throw pillow",[0.72,0.72,0.24],
-      [-1.55,1.88,0.36],pillowMat,[0.12,0,-0.2]);
-  box(g,"Right throw pillow",[0.72,0.72,0.24],
-      [1.55,1.88,0.36],pillowMat,[-0.1,0,0.18]);
+  roundedBox(g,"Left rounded padded armrest",[0.62,1.42,1.78],
+      [-2.0,1.25,-0.02],fabric,0.22);
+  roundedBox(g,"Right rounded padded armrest",[0.62,1.42,1.78],
+      [2.0,1.25,-0.02],fabric,0.22);
+
+  roundedBox(g,"Left soft throw pillow",[0.72,0.72,0.25],
+      [-1.55,1.83,0.28],pillowMat,0.20,[0.12,0,-0.2]);
+  roundedBox(g,"Right soft throw pillow",[0.72,0.72,0.25],
+      [1.55,1.83,0.28],pillowMat,0.20,[-0.1,0,0.18]);
 
   for (const lx of [-1.8,1.8]) {
     for (const lz of [-0.65,0.65]) {
@@ -1083,7 +1097,7 @@ function createSofa(parent,x=0,z=0) {
     }
   }
   return addAsset(parent,g,"Detailed upholstered sofa",
-    "Upholstered frame, separate seat and back cushions, stitched seams, throw pillows, armrests and wooden legs.",
+    "Soft rounded upholstered frame, plump separate cushions, raised piping, fabric tufting, throw pillows, armrests and wooden legs.",
     "Furniture");
 }
 
