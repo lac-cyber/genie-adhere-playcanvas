@@ -801,14 +801,14 @@ function addInstancedFoliage(parent, options) {
     // Evenly dispersed points inside an irregular ellipsoid create a dense,
     // continuous canopy rather than a handful of separate cartoon blobs.
     let px, py, pz;
-    if (clusterCenters.length && random() < 0.72) {
+    if (clusterCenters.length && random() < 0.86) {
       // Concentrate foliage around actual branch and twig locations so wood
       // is visually wrapped by leaves, not exposed beneath a separate blob.
       const anchor = clusterCenters[Math.floor(random() * clusterCenters.length)];
       const angle = random() * Math.PI * 2;
       const vertical = random() * 2 - 1;
       const ring = Math.sqrt(Math.max(0, 1 - vertical * vertical));
-      const spread = 0.22 + random() * 0.42;
+      const spread = 0.28 + random() * 0.38;
       px = anchor[0] + Math.cos(angle) * ring * spread;
       py = anchor[1] + vertical * spread;
       pz = anchor[2] + Math.sin(angle) * ring * spread;
@@ -889,6 +889,28 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   ];
 
   const leafClusters = [];
+  // Split woody limbs into gently changing segments so branches do not read
+  // as perfectly straight rods. The small offsets preserve the overall form.
+  const organicBranch = (start,end,radius,mat,bend=0.12) => {
+    const mid = [
+      (start[0]+end[0])*0.5 + (random()-0.5)*bend,
+      (start[1]+end[1])*0.5 + (random()-0.5)*bend*0.55,
+      (start[2]+end[2])*0.5 + (random()-0.5)*bend
+    ];
+    branchBetween(g,start,mid,radius,mat);
+    branchBetween(g,mid,end,radius*0.72,mat);
+  };
+  // Distribute leaf clusters along each limb, not only at branch tips.
+  const addLeafAnchorsAlong = (start,end,steps) => {
+    for (let n=1;n<=steps;n++) {
+      const t=n/(steps+1);
+      leafClusters.push([
+        start[0]+(end[0]-start[0])*t,
+        start[1]+(end[1]-start[1])*t,
+        start[2]+(end[2]-start[2])*t
+      ]);
+    }
+  };
   const crownWidth = variant % 3 === 0 ? 1.0 : (variant % 3 === 1 ? 1.22 : 0.86);
   const crownHeight = variant % 3 === 0 ? 1.0 : (variant % 3 === 1 ? 0.88 : 1.22);
   for (const [rawA,rawB] of mainBranches) {
@@ -898,7 +920,8 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
       rawB[1] * crownHeight,
       rawB[2] * crownWidth + (random() - 0.5) * 0.32
     ];
-    branchBetween(g,a,b,0.12 + random() * 0.035,branchMat);
+    organicBranch(a,b,0.12 + random() * 0.035,branchMat,0.22);
+    addLeafAnchorsAlong(a,b,5);
     const direction = new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     // Several secondary limbs emerge along each primary limb. Their lengths,
     // angles and bends vary so the silhouette is not mirrored or mechanical.
@@ -911,7 +934,8 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
         0.28 + random() * 0.62,
         (random() - 0.5) * 0.9
       ));
-      branchBetween(g,base.toArray(),fork.toArray(),0.045 + random() * 0.018,branchMat);
+      organicBranch(base.toArray(),fork.toArray(),0.045 + random() * 0.018,branchMat,0.12);
+      addLeafAnchorsAlong(base.toArray(),fork.toArray(),3);
 
       for (let k = 0; k < 2; k++) {
         const twigBase = base.clone().lerp(fork,0.48 + random() * 0.28);
@@ -920,7 +944,8 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
           0.22 + random() * 0.42,
           (random() - 0.5) * 0.75
         ));
-        branchBetween(g,twigBase.toArray(),twigTip.toArray(),0.018 + random() * 0.012,twigMat);
+        organicBranch(twigBase.toArray(),twigTip.toArray(),0.018 + random() * 0.012,twigMat,0.07);
+        addLeafAnchorsAlong(twigBase.toArray(),twigTip.toArray(),2);
         leafClusters.push(twigTip.toArray());
       }
       leafClusters.push(fork.toArray());
@@ -930,13 +955,13 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   // Small leaf clusters follow the outer branch tips, with a fuller inner
   // canopy behind them. This breaks up the single-ball tree silhouette.
   addInstancedFoliage(g,{
-    count: 14500,
+    count: 17000,
     center: [0,3.85,0],
     radii: [2.05 * crownWidth,1.55 * crownHeight,1.95 * crownWidth],
     seed: 8100 + variant * 173,
     clusterCenters: leafClusters,
-    sizeMin: 0.115,
-    sizeMax: 0.195
+    sizeMin: 0.14,
+    sizeMax: 0.23
   });
 
   return addAsset(parent,g,"Natural leafy tree",
