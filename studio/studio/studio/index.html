@@ -1051,6 +1051,21 @@ function createSofa(parent,x=0,z=0) {
         [cx,1.88,0.68],fabric);
     box(g,"Back cushion inset panel",[1.08,0.025,0.025],
         [cx,1.88,0.475],seamMat);
+    // More visible tailored upholstery: raised piping around each back cushion.
+    for (const edgeX of [-0.61,0.61]) {
+      box(g,"Back cushion vertical piping",[0.035,1.12,0.035],
+          [cx+edgeX,1.88,0.445],pillowMat);
+    }
+    box(g,"Back cushion top piping",[1.22,0.035,0.035],
+        [cx,2.49,0.445],pillowMat);
+    // Small fabric-covered tuft buttons add depth without changing the sofa silhouette.
+    for (const buttonX of [-0.25,0.25]) {
+      const tuft = new THREE.Mesh(
+        new THREE.SphereGeometry(0.065,12,8), pillowMat);
+      tuft.position.set(cx+buttonX,1.91,0.435);
+      tuft.name = "Back cushion fabric tuft";
+      g.add(tuft);
+    }
   }
   box(g,"Left padded armrest",[0.55,1.48,1.75],
       [-2.0,1.32,-0.02],fabric);
