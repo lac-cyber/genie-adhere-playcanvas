@@ -348,7 +348,51 @@ ground.rotation.x = -Math.PI / 2;
 // Keep the world ground below room floors and building foundations to prevent z-fighting.
 ground.position.y = -0.08;
 ground.receiveShadow = true;
+
 scene.add(ground);
+
+// Sparse, varied grass blades add a natural close-up ground layer without
+// covering the road or the central house/yard working area.
+{
+  const bladeGeometry = new THREE.ConeGeometry(0.022, 0.16, 3);
+  const bladeMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 1, vertexColors: true
+  });
+  const bladeCount = 1900;
+  const blades = new THREE.InstancedMesh(bladeGeometry, bladeMaterial, bladeCount);
+  blades.name = "Natural grass blades";
+  blades.castShadow = false;
+  blades.receiveShadow = false;
+  const dummy = new THREE.Object3D();
+  let seed = 73129;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const bladeColors = [0x718e58, 0x829b62, 0x587747, 0x91a66c];
+  let placed = 0;
+  let attempts = 0;
+  while (placed < bladeCount && attempts < bladeCount * 5) {
+    attempts++;
+    const x = rand() * 112 - 56;
+    const z = rand() * 112 - 56;
+    // Leave clear space around the house footprint and the road.
+    if (Math.abs(x) < 8.5 && Math.abs(z) < 8.5) continue;
+    if (Math.abs(z + 13) < 4.8) continue;
+    dummy.position.set(x, 0.0, z);
+    dummy.rotation.set((rand() - 0.5) * 0.18, rand() * Math.PI * 2, (rand() - 0.5) * 0.18);
+    const scale = 0.55 + rand() * 0.8;
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    blades.setMatrixAt(placed, dummy.matrix);
+    blades.setColorAt(placed, new THREE.Color(bladeColors[Math.floor(rand() * bladeColors.length)]));
+    placed++;
+  }
+  blades.count = placed;
+  blades.instanceMatrix.needsUpdate = true;
+  if (blades.instanceColor) blades.instanceColor.needsUpdate = true;
+  scene.add(blades);
+}
 
 const road = new THREE.Mesh(
   new THREE.BoxGeometry(120, 0.06, 8),
