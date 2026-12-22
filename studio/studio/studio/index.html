@@ -387,7 +387,7 @@ scene.add(ground);
   tuftGeometry.setIndex(tuftColors);
   tuftGeometry.computeVertexNormals();
   const tuftMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 1, vertexColors: true, side: THREE.DoubleSide
+    color: 0xffffff, roughness: 1, side: THREE.DoubleSide
   });
   const tuftCount = 26000;
   const tufts = new THREE.InstancedMesh(tuftGeometry, tuftMaterial, tuftCount);
