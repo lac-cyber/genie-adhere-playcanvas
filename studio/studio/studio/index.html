@@ -537,6 +537,79 @@ function windowAssembly(parent, x, y, z, width = 1.35, height = 1.45) {
   return g;
 }
 
+function addHouseArchitecturalDetails(g) {
+  const gutterMat = material(0x46515a, 0.48, { metalness: 0.38 });
+  const shutterMat = material(0x536b7a, 0.82);
+  const ventMat = material(0x39434a, 0.88);
+
+  // Metal gutters follow both roof eaves, with downpipes at the front corners.
+  for (const side of [-1, 1]) {
+    box(g, "Roof edge gutter", [11.35, 0.13, 0.18],
+        [0, 6.18, side * 4.62], gutterMat);
+  }
+  for (const x of [-5.08, 5.08]) {
+    cylinder(g, "Rainwater downpipe", 0.065, 0.065, 5.65,
+        [x, 3.15, -4.58], gutterMat);
+    box(g, "Downpipe shoe", [0.18, 0.22, 0.2],
+        [x, 0.28, -4.58], gutterMat);
+  }
+
+  // Paired decorative shutters add depth around the front windows.
+  const windows = [
+    [-2.55, 4.25, 1.4, 1.45],
+    [1.0, 4.25, 1.4, 1.45],
+    [3.45, 4.25, 1.25, 1.45],
+    [-0.8, 2.0, 1.3, 1.4],
+    [2.2, 2.0, 1.3, 1.4]
+  ];
+  for (const [x, y, width, height] of windows) {
+    for (const side of [-1, 1]) {
+      const sx = x + side * (width / 2 + 0.2);
+      box(g, "Raised window shutter", [0.3, height + 0.12, 0.12],
+          [sx, y, -4.19], shutterMat);
+      for (let slat = -1; slat <= 1; slat++) {
+        box(g, "Shutter horizontal slat", [0.24, 0.045, 0.035],
+            [sx, y + slat * 0.34, -4.265], mats.trim);
+      }
+    }
+  }
+
+  // Small foundation air vents with visible horizontal louvers.
+  for (const x of [-4.45, -1.8, 1.0, 4.35]) {
+    box(g, "Foundation ventilation recess", [0.72, 0.32, 0.055],
+        [x, 0.48, -4.075], ventMat);
+    for (let i = 0; i < 4; i++) {
+      box(g, "Foundation vent louver", [0.62, 0.025, 0.035],
+          [x, 0.37 + i * 0.075, -4.12], mats.metal);
+    }
+  }
+
+  // A small porch lantern gives the entry a readable practical-light detail.
+  box(g, "Porch lantern backplate", [0.25, 0.42, 0.1],
+      [-2.72, 2.45, -4.18], gutterMat);
+  box(g, "Porch lantern glass", [0.2, 0.32, 0.18],
+      [-2.72, 2.45, -4.28], material(0xf1d49a, 0.3, {
+        emissive: 0x6b4518, emissiveIntensity: 0.35
+      }));
+  for (const y of [2.23, 2.67]) {
+    box(g, "Porch lantern cap", [0.3, 0.055, 0.24],
+        [-2.72, y, -4.28], mats.metal);
+  }
+
+  // Attic vent sits in the front gable, above the upper windows.
+  const vent = new THREE.Mesh(
+    new THREE.CircleGeometry(0.34, 20),
+    ventMat
+  );
+  vent.position.set(0, 7.12, -4.12);
+  vent.castShadow = true;
+  g.add(vent);
+  for (let i = -2; i <= 2; i++) {
+    box(g, "Attic vent grille", [0.48, 0.035, 0.045],
+        [0, 7.12 + i * 0.09, -4.17], mats.metal);
+  }
+}
+
 function createHouse(parent, x = 0, z = 0) {
   const g = new THREE.Group();
   g.position.set(x,0,z);
@@ -615,6 +688,8 @@ function createHouse(parent, x = 0, z = 0) {
       [-4.0,0.25,-5.8],mats.stone);
   box(g,"Lower step",[2.7,0.18,0.55],
       [-4.0,0.13,-6.2],mats.stone);
+
+  addHouseArchitecturalDetails(g);
 
   return addAsset(parent,g,"Two-storey residential house",
     "Layered exterior with siding, roof sections, windows, door, porch and trim.",
@@ -809,6 +884,14 @@ function createInterior(parent) {
   box(g,"Left wall",[0.22,6,11],[-6,3,0],mats.wall);
   box(g,"Right wall",[0.22,6,11],[6,3,0],mats.wall);
   box(g,"Ceiling",[12,0.2,11],[0,6.1,0],mats.cream);
+
+  // Finished architectural trim makes the room feel built rather than blocky.
+  box(g,"Back wall baseboard",[11.7,0.22,0.12],[0,0.12,5.22],mats.trim);
+  box(g,"Left wall baseboard",[0.12,0.22,10.7],[-5.82,0.12,0],mats.trim);
+  box(g,"Right wall baseboard",[0.12,0.22,10.7],[5.82,0.12,0],mats.trim);
+  box(g,"Back wall crown moulding",[11.8,0.16,0.14],[0,5.78,5.22],mats.trim);
+  box(g,"Left wall crown moulding",[0.14,0.16,10.8],[-5.82,5.78,0],mats.trim);
+  box(g,"Right wall crown moulding",[0.14,0.16,10.8],[5.82,5.78,0],mats.trim);
 
   // Window and curtains
   box(g,"Window frame",[3.1,2.35,0.18],[-2.0,3.7,5.24],mats.trim);
