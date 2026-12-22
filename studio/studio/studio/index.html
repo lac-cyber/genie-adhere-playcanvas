@@ -1023,31 +1023,53 @@ function createBush(parent,x=0,z=0,scale=1) {
   g.position.set(x,0.08,z);
   g.scale.setScalar(scale);
   const stemMat = material(0x5d4932,0.98);
+  const clusterCenters = [];
 
-  // A low network of thin woody stems sits inside the shrub rather than
-  // leaving the old five-piece dodecahedron cluster silhouette.
-  for (let i = 0; i < 9; i++) {
-    const angle = i * 2.399963229728653;
+  // Uneven woody stems spread outward and upward, giving the shrub a
+  // naturally layered structure instead of one smooth ball.
+  for (let i = 0; i < 13; i++) {
+    const angle = i * 2.399963229728653 + (i % 3) * 0.17;
+    const reach = 0.52 + (i % 4) * 0.105;
+    const height = 0.48 + (i % 5) * 0.105;
     const end = [
-      Math.cos(angle) * (0.48 + (i % 3) * 0.12),
-      0.72 + (i % 4) * 0.11,
-      Math.sin(angle) * (0.42 + (i % 2) * 0.14)
+      Math.cos(angle) * reach,
+      height,
+      Math.sin(angle) * reach * (0.82 + (i % 2) * 0.16)
     ];
-    branchBetween(g,[0,0.12,0],end,0.025,stemMat);
+    const middle = [
+      end[0] * 0.52,
+      0.25 + height * 0.32,
+      end[2] * 0.52
+    ];
+    branchBetween(g,[0,0.12,0],middle,0.028,stemMat);
+    branchBetween(g,middle,end,0.018 + (i % 3) * 0.003,stemMat);
+    clusterCenters.push(middle,end);
+
+    // Small side twigs help the leaves follow the shrub's branching shape.
+    const forkAngle = angle + (i % 2 ? 0.72 : -0.68);
+    const fork = [
+      end[0] + Math.cos(forkAngle) * 0.22,
+      end[1] + 0.10 + (i % 3) * 0.035,
+      end[2] + Math.sin(forkAngle) * 0.22
+    ];
+    branchBetween(g,middle,fork,0.014,stemMat);
+    clusterCenters.push(fork);
   }
 
-  // Compact, overlapping leaves create a continuous garden shrub silhouette.
+  // Dense overlapping leaf layers wrap each branch and fill the gaps,
+  // while the irregular silhouette keeps the outline from looking spherical.
   addInstancedFoliage(g,{
-    count: 7600,
-    center: [0,0.62,0],
-    radii: [0.92,0.58,0.78],
+    count: 9200,
+    center: [0,0.58,0],
+    radii: [0.91,0.61,0.79],
+    clusterCenters,
     seed: 19200 + Math.round((x + z) * 23),
-    sizeMin: 0.12,
-    sizeMax: 0.20
+    sizeMin: 0.105,
+    sizeMax: 0.19
   });
 
-  return addAsset(parent,g,"Natural dense garden bush",
-    "Low woody stems densely covered in thousands of overlapping leaves with natural colour variation.",
+  return addAsset(parent,g,"Natural layered garden bush",
+    "Organic shrub with irregular woody stems, branching tips and dense overlapping foliage in varied green tones.",
     "Vegetation");
 }
 
