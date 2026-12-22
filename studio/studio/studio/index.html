@@ -889,7 +889,15 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   ];
 
   const leafClusters = [];
-  for (const [a,b] of mainBranches) {
+  const crownWidth = variant % 3 === 0 ? 1.0 : (variant % 3 === 1 ? 1.22 : 0.86);
+  const crownHeight = variant % 3 === 0 ? 1.0 : (variant % 3 === 1 ? 0.88 : 1.22);
+  for (const [rawA,rawB] of mainBranches) {
+    const a = [rawA[0] * crownWidth, rawA[1], rawA[2] * crownWidth];
+    const b = [
+      rawB[0] * crownWidth + (random() - 0.5) * 0.32,
+      rawB[1] * crownHeight,
+      rawB[2] * crownWidth + (random() - 0.5) * 0.32
+    ];
     branchBetween(g,a,b,0.12 + random() * 0.035,branchMat);
     const direction = new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     // Several secondary limbs emerge along each primary limb. Their lengths,
@@ -924,7 +932,7 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   addInstancedFoliage(g,{
     count: 14500,
     center: [0,3.85,0],
-    radii: [2.05,1.55,1.95],
+    radii: [2.05 * crownWidth,1.55 * crownHeight,1.95 * crownWidth],
     seed: 8100 + variant * 173,
     clusterCenters: leafClusters,
     sizeMin: 0.115,
