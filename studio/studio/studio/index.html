@@ -344,6 +344,8 @@ const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(120, 120), groundMat
 );
 ground.rotation.x = -Math.PI / 2;
+// Keep the world ground below room floors and building foundations to prevent z-fighting.
+ground.position.y = -0.08;
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -760,11 +762,29 @@ function branchBetween(parent,a,b,r,mat) {
   return mesh;
 }
 
+function createLeafGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(0.18, 0.16, 0.42, 0.16, 0.58, 0);
+  shape.bezierCurveTo(0.42, -0.16, 0.18, -0.16, 0, 0);
+  return new THREE.ShapeGeometry(shape, 8);
+}
+
+const individualLeafGeometry = createLeafGeometry();
+const individualLeafMaterials = [
+  material(0x426f3d, 0.88, { side: THREE.DoubleSide }),
+  material(0x568747, 0.9, { side: THREE.DoubleSide }),
+  material(0x739d55, 0.9, { side: THREE.DoubleSide }),
+  material(0x8ba95d, 0.92, { side: THREE.DoubleSide }),
+  material(0x365f38, 0.9, { side: THREE.DoubleSide })
+];
+
 function createTree(parent,x=0,z=0,scale=1,variant=0) {
   const g = new THREE.Group();
   g.position.set(x,0,z);
   g.scale.setScalar(scale);
   const trunkMat = material(0x735039);
+  const twigMat = material(0x65462f);
   const leafMaterials = [mats.leaf,mats.leaf2,material(0x3e6942)];
   cylinder(g,"Tapered tree trunk",0.24,0.42,3.5,[0,1.75,0],trunkMat);
 
@@ -773,33 +793,72 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
     [[0,2.0,0],[0.9,3.7,0.15]],
     [[0,2.4,0],[0.1,4.5,-0.2]],
     [[0,2.7,0],[-0.6,3.9,-0.9]],
-    [[0,2.3,0],[0.75,3.5,0.9]]
+    [[0,2.3,0],[0.75,3.5,0.9]],
+    [[0,3.0,0],[-1.45,4.05,-0.55]],
+    [[0,3.1,0],[1.35,4.25,0.65]],
+    [[0,3.3,0],[-0.25,5.0,0.25]]
   ];
   for (const [a,b] of branches) {
     branchBetween(g,a,b,0.14,trunkMat);
+    const mid = [
+      (a[0]+b[0])*0.55,
+      (a[1]+b[1])*0.55,
+      (a[2]+b[2])*0.55
+    ];
+    branchBetween(g,mid,[b[0]*1.18,b[1]+0.42,b[2]*1.18],0.045,twigMat);
   }
 
+  // Smaller inner foliage gives the canopy depth behind the individual leaves.
   const clusters = [
-    [-1.1,3.35,0.1,0.95],[-0.3,4.4,0,1.05],
-    [0.85,3.75,0.1,1.02],[0.1,3.6,-0.95,0.88],
-    [0.7,3.6,0.95,0.9],[-0.5,4.65,-0.6,0.82],
-    [0.75,4.45,-0.5,0.8],[-0.9,4.1,0.7,0.8]
+    [-1.1,3.35,0.1,0.72],[-0.3,4.4,0,0.78],
+    [0.85,3.75,0.1,0.76],[0.1,3.6,-0.95,0.68],
+    [0.7,3.6,0.95,0.7],[-0.5,4.65,-0.6,0.62],
+    [0.75,4.45,-0.5,0.62],[-0.9,4.1,0.7,0.62]
   ];
   clusters.forEach((c,i)=>{
-    const leaf = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(c[3],2),
+    const cluster = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(c[3],1),
       leafMaterials[(i+variant)%leafMaterials.length]
     );
-    leaf.position.set(c[0],c[1],c[2]);
-    leaf.scale.set(1,0.88,1.05);
-    leaf.castShadow = true;
-    leaf.receiveShadow = true;
-    leaf.name = "Layered foliage cluster";
-    g.add(leaf);
+    cluster.position.set(c[0],c[1],c[2]);
+    cluster.scale.set(1,0.88,1.05);
+    cluster.castShadow = true;
+    cluster.receiveShadow = true;
+    cluster.name = "Inner foliage cluster";
+    g.add(cluster);
   });
 
-  return addAsset(parent,g,"Layered leafy tree",
-    "Tapered trunk, branching structure and multiple overlapping foliage clusters.",
+  // Individual pointed leaves form a visibly layered canopy around the branches.
+  // A deterministic distribution keeps every preview and exported scene consistent.
+  const leafCount = 112;
+  for (let i = 0; i < leafCount; i++) {
+    const t = i * 2.399963229728653;
+    const vertical = ((i * 37) % leafCount) / (leafCount - 1);
+    const radius = 0.72 + 0.62 * Math.sin(Math.PI * vertical);
+    const leaf = new THREE.Mesh(
+      individualLeafGeometry,
+      individualLeafMaterials[(i + variant * 2) % individualLeafMaterials.length]
+    );
+    leaf.position.set(
+      Math.cos(t) * radius,
+      3.25 + vertical * 1.75,
+      Math.sin(t) * radius
+    );
+    const size = 0.72 + ((i * 13) % 7) * 0.075;
+    leaf.scale.set(size, size * (0.72 + (i % 3) * 0.12), size);
+    leaf.rotation.set(
+      (i % 7) * 0.18 - 0.5,
+      t,
+      Math.sin(t * 0.7) * 0.65
+    );
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    leaf.name = "Individual tree leaf";
+    g.add(leaf);
+  }
+
+  return addAsset(parent,g,"Detailed leafy tree",
+    "Branching trunk, smaller inner foliage and more than one hundred visible individual leaves with varied green tones.",
     "Vegetation");
 }
 
