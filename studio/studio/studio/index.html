@@ -964,6 +964,17 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
     sizeMax: 0.23
   });
 
+  // A small, tightly contained fill closes the exposed gap at the centre
+  // of the upper canopy without thickening the outer crown.
+  addInstancedFoliage(g,{
+    count: 650,
+    center: [0,5.42 * crownHeight,0],
+    radii: [0.68 * crownWidth,0.34 * crownHeight,0.68 * crownWidth],
+    seed: 9200 + variant * 191,
+    sizeMin: 0.14,
+    sizeMax: 0.22
+  });
+
   return addAsset(parent,g,"Natural leafy tree",
     "Irregular branching tree with a flared root base, varied limbs, fine twigs and a thick, layered canopy of overlapping leaves.",
     "Vegetation");
