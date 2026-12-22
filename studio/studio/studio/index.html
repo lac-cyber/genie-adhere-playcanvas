@@ -291,6 +291,7 @@ footer {
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 const viewport = document.getElementById("viewport");
 const scene = new THREE.Scene();
@@ -402,13 +403,36 @@ function surfaceTexture(kind, repeatX = 2, repeatY = 2) {
     shingles: ["#263847", "#354b5c", "#405568"],
     stone: ["#898b82", "#a3a49a", "#777b74"],
     grass: ["#657e55", "#789265", "#526d49"],
-    asphalt: ["#343b42", "#41484e", "#292f35"]
+    asphalt: ["#343b42", "#41484e", "#292f35"],
+    fabric: ["#b8b8b8", "#dedede", "#888888"]
   };
   const colors = palettes[kind] || palettes.stone;
   ctx.fillStyle = colors[0];
   ctx.fillRect(0, 0, 256, 256);
 
-  if (kind === "siding") {
+  if (kind === "fabric") {
+    // Fine cross-woven threads give upholstery a visible, soft textile grain.
+    for (let y = 0; y < 256; y += 4) {
+      ctx.strokeStyle = y % 8 === 0 ? "rgba(255,255,255,0.30)" : "rgba(35,35,35,0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(256, y + 0.5);
+      ctx.stroke();
+    }
+    for (let x = 0; x < 256; x += 4) {
+      ctx.strokeStyle = x % 8 === 0 ? "rgba(35,35,35,0.17)" : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, 256);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 180; i++) {
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.13)" : "rgba(25,25,25,0.10)";
+      ctx.fillRect((i * 47) % 256, (i * 83) % 256, 2, 2);
+    }
+  } else if (kind === "siding") {
     for (let y = 0; y < 256; y += 32) {
       ctx.fillStyle = y % 64 === 0 ? colors[1] : colors[2];
       ctx.fillRect(0, y, 256, 2);
@@ -461,6 +485,7 @@ const roofMap = surfaceTexture("shingles", 2, 2);
 const stoneMap = surfaceTexture("stone", 2, 2);
 const grassMap = surfaceTexture("grass", 12, 12);
 const asphaltMap = surfaceTexture("asphalt", 10, 2);
+const fabricMap = surfaceTexture("fabric", 5, 5);
 
 const mats = {
   wall: material(0xe7d4b6, 0.92, { map: sidingMap }),
@@ -486,6 +511,19 @@ const mats = {
 function box(parent, name, size, position, mat, rotation = [0,0,0]) {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(size[0], size[1], size[2]), mat
+  );
+  mesh.name = name;
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function roundedBox(parent, name, size, position, mat, radius = 0.12, rotation = [0,0,0]) {
+  const mesh = new THREE.Mesh(
+    new RoundedBoxGeometry(size[0], size[1], size[2], 5, radius), mat
   );
   mesh.name = name;
   mesh.position.set(...position);
@@ -1035,21 +1073,48 @@ function createLamp(parent,x=0,z=0) {
 function createSofa(parent,x=0,z=0) {
   const g = new THREE.Group();
   g.position.set(x,0,z);
-  const fabric = material(0x4b718f,0.88);
-  const cushionMat = material(0x7597ad,0.95);
+  const upholstery = { map: fabricMap, bumpMap: fabricMap, bumpScale: 0.028 };
+  const fabric = material(0x4b718f,0.94,upholstery);
+  const cushionMat = material(0x7597ad,0.97,upholstery);
+  const pillowMat = material(0xb7a18a,0.97,upholstery);
+  const seamMat = material(0x38566d,0.98);
   const legs = material(0x493b31);
-  box(g,"Sofa support frame",[4.5,0.55,1.8],[0,0.65,0],fabric);
-  box(g,"Seat upholstery",[4.65,0.28,1.9],[0,1.0,0],fabric);
+
+  // Soft, rounded upholstery replaces the previous hard-edged box shapes.
+  roundedBox(g,"Sofa upholstered base",[4.5,0.62,1.82],[0,0.69,0],fabric,0.24);
   for (const cx of [-1.42,0,1.42]) {
-    box(g,"Separate seat cushion",[1.32,0.34,1.48],
-        [cx,1.27,-0.02],cushionMat);
-    box(g,"Separate back cushion",[1.32,1.28,0.38],
-        [cx,1.88,0.68],fabric);
+    roundedBox(g,"Plump seat cushion",[1.38,0.38,1.52],
+        [cx,1.12,-0.02],cushionMat,0.17);
+    roundedBox(g,"Seat cushion front piping",[1.13,0.035,0.035],
+        [cx,1.30,-0.77],pillowMat,0.016);
+    roundedBox(g,"Soft back cushion",[1.38,1.25,0.48],
+        [cx,1.82,0.63],fabric,0.19);
+    roundedBox(g,"Back cushion inset seam",[1.08,0.025,0.025],
+        [cx,1.84,0.375],seamMat,0.012);
+    for (const edgeX of [-0.62,0.62]) {
+      roundedBox(g,"Back cushion raised piping",[0.035,1.06,0.035],
+          [cx+edgeX,1.82,0.37],pillowMat,0.016);
+    }
+    roundedBox(g,"Back cushion top piping",[1.18,0.035,0.035],
+        [cx,2.43,0.37],pillowMat,0.016);
+    for (const buttonX of [-0.25,0.25]) {
+      const tuft = new THREE.Mesh(
+        new THREE.SphereGeometry(0.065,16,12), pillowMat);
+      tuft.position.set(cx+buttonX,1.88,0.365);
+      tuft.name = "Back cushion fabric tuft";
+      tuft.castShadow = true;
+      g.add(tuft);
+    }
   }
-  box(g,"Left padded armrest",[0.55,1.48,1.75],
-      [-2.0,1.32,-0.02],fabric);
-  box(g,"Right padded armrest",[0.55,1.48,1.75],
-      [2.0,1.32,-0.02],fabric);
+  roundedBox(g,"Left rounded padded armrest",[0.62,1.42,1.78],
+      [-2.0,1.25,-0.02],fabric,0.22);
+  roundedBox(g,"Right rounded padded armrest",[0.62,1.42,1.78],
+      [2.0,1.25,-0.02],fabric,0.22);
+
+  roundedBox(g,"Left soft throw pillow",[0.72,0.72,0.25],
+      [-1.55,1.83,0.28],pillowMat,0.20,[0.12,0,-0.2]);
+  roundedBox(g,"Right soft throw pillow",[0.72,0.72,0.25],
+      [1.55,1.83,0.28],pillowMat,0.20,[-0.1,0,0.18]);
 
   for (const lx of [-1.8,1.8]) {
     for (const lz of [-0.65,0.65]) {
@@ -1057,7 +1122,7 @@ function createSofa(parent,x=0,z=0) {
     }
   }
   return addAsset(parent,g,"Detailed upholstered sofa",
-    "Support frame, individual seat cushions, back cushions, armrests, upholstery and legs.",
+    "Soft rounded upholstered frame, plump separate cushions, raised piping, fabric tufting, throw pillows, armrests and wooden legs.",
     "Furniture");
 }
 
