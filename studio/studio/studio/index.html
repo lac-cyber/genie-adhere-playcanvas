@@ -792,7 +792,7 @@ function seededRandom(seed) {
 }
 
 function addInstancedFoliage(parent, options) {
-  const { count, center, radii, seed, sizeMin, sizeMax } = options;
+  const { count, center, radii, seed, sizeMin, sizeMax, clusterCenters = [] } = options;
   const random = seededRandom(seed);
   const buckets = individualLeafMaterials.map(() => []);
   const dummy = new THREE.Object3D();
@@ -800,19 +800,28 @@ function addInstancedFoliage(parent, options) {
   for (let i = 0; i < count; i++) {
     // Evenly dispersed points inside an irregular ellipsoid create a dense,
     // continuous canopy rather than a handful of separate cartoon blobs.
-    const azimuth = random() * Math.PI * 2;
-    const vertical = random() * 2 - 1;
-    const ring = Math.sqrt(Math.max(0, 1 - vertical * vertical));
-    const radial = Math.pow(random(), 0.62);
-    const x = Math.cos(azimuth) * ring * radial;
-    const z = Math.sin(azimuth) * ring * radial;
-    const y = vertical * radial;
-
-    dummy.position.set(
-      center[0] + x * radii[0],
-      center[1] + y * radii[1],
-      center[2] + z * radii[2]
-    );
+    let px, py, pz;
+    if (clusterCenters.length && random() < 0.72) {
+      // Concentrate foliage around actual branch and twig locations so wood
+      // is visually wrapped by leaves, not exposed beneath a separate blob.
+      const anchor = clusterCenters[Math.floor(random() * clusterCenters.length)];
+      const angle = random() * Math.PI * 2;
+      const vertical = random() * 2 - 1;
+      const ring = Math.sqrt(Math.max(0, 1 - vertical * vertical));
+      const spread = 0.22 + random() * 0.42;
+      px = anchor[0] + Math.cos(angle) * ring * spread;
+      py = anchor[1] + vertical * spread;
+      pz = anchor[2] + Math.sin(angle) * ring * spread;
+    } else {
+      const azimuth = random() * Math.PI * 2;
+      const vertical = random() * 2 - 1;
+      const ring = Math.sqrt(Math.max(0, 1 - vertical * vertical));
+      const radial = Math.pow(random(), 0.62);
+      px = center[0] + Math.cos(azimuth) * ring * radial * radii[0];
+      py = center[1] + vertical * radial * radii[1];
+      pz = center[2] + Math.sin(azimuth) * ring * radial * radii[2];
+    }
+    dummy.position.set(px, py, pz);
     const size = sizeMin + random() * (sizeMax - sizeMin);
     dummy.scale.set(size * (0.85 + random() * 0.35), size * (0.62 + random() * 0.45), 1);
     dummy.rotation.set(
@@ -913,12 +922,13 @@ function createTree(parent,x=0,z=0,scale=1,variant=0) {
   // Small leaf clusters follow the outer branch tips, with a fuller inner
   // canopy behind them. This breaks up the single-ball tree silhouette.
   addInstancedFoliage(g,{
-    count: 12000,
+    count: 14500,
     center: [0,3.85,0],
     radii: [2.05,1.55,1.95],
     seed: 8100 + variant * 173,
-    sizeMin: 0.12,
-    sizeMax: 0.205
+    clusterCenters: leafClusters,
+    sizeMin: 0.115,
+    sizeMax: 0.195
   });
 
   return addAsset(parent,g,"Natural leafy tree",
@@ -946,7 +956,7 @@ function createBush(parent,x=0,z=0,scale=1) {
 
   // Compact, overlapping leaves create a continuous garden shrub silhouette.
   addInstancedFoliage(g,{
-    count: 6200,
+    count: 7600,
     center: [0,0.62,0],
     radii: [0.92,0.58,0.78],
     seed: 19200 + Math.round((x + z) * 23),
