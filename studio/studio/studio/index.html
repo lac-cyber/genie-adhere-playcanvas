@@ -351,47 +351,78 @@ ground.receiveShadow = true;
 
 scene.add(ground);
 
-// Sparse, varied grass blades add a natural close-up ground layer without
-// covering the road or the central house/yard working area.
+// Dense, short grass tufts create a soft lawn surface rather than isolated spikes.
+// Each instanced tuft contains several thin, gently bent blades; no blade casts shadows.
 {
-  const bladeGeometry = new THREE.ConeGeometry(0.022, 0.16, 3);
-  const bladeMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 1, vertexColors: true
+  const tuftPositions = [];
+  const tuftColors = [];
+  const bladeDirections = 4;
+  for (let blade = 0; blade < bladeDirections; blade++) {
+    const angle = (blade / bladeDirections) * Math.PI * 2;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    const wx = -dz;
+    const wz = dx;
+    const bend = 0.018 + (blade % 2) * 0.006;
+    const levels = [
+      { y: 0, reach: 0, width: 0.009 },
+      { y: 0.038, reach: bend * 0.45, width: 0.006 },
+      { y: 0.078 + (blade % 2) * 0.012, reach: bend, width: 0.0008 }
+    ];
+    for (let segment = 0; segment < 2; segment++) {
+      const a = levels[segment];
+      const b = levels[segment + 1];
+      const base = tuftPositions.length / 3;
+      tuftPositions.push(
+        dx * a.reach - wx * a.width, a.y, dz * a.reach - wz * a.width,
+        dx * a.reach + wx * a.width, a.y, dz * a.reach + wz * a.width,
+        dx * b.reach - wx * b.width, b.y, dz * b.reach - wz * b.width,
+        dx * b.reach + wx * b.width, b.y, dz * b.reach + wz * b.width
+      );
+      tuftColors.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
+  }
+  const tuftGeometry = new THREE.BufferGeometry();
+  tuftGeometry.setAttribute("position", new THREE.Float32BufferAttribute(tuftPositions, 3));
+  tuftGeometry.setIndex(tuftColors);
+  tuftGeometry.computeVertexNormals();
+  const tuftMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 1, vertexColors: true, side: THREE.DoubleSide
   });
-  const bladeCount = 1900;
-  const blades = new THREE.InstancedMesh(bladeGeometry, bladeMaterial, bladeCount);
-  blades.name = "Natural grass blades";
-  blades.castShadow = false;
-  blades.receiveShadow = false;
+  const tuftCount = 26000;
+  const tufts = new THREE.InstancedMesh(tuftGeometry, tuftMaterial, tuftCount);
+  tufts.name = "Dense natural grass tufts";
+  tufts.castShadow = false;
+  tufts.receiveShadow = false;
   const dummy = new THREE.Object3D();
   let seed = 73129;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const bladeColors = [0x718e58, 0x829b62, 0x587747, 0x91a66c];
+  const grassColors = [0x718e58, 0x829b62, 0x587747, 0x91a66c, 0x667f4e];
   let placed = 0;
   let attempts = 0;
-  while (placed < bladeCount && attempts < bladeCount * 5) {
+  while (placed < tuftCount && attempts < tuftCount * 5) {
     attempts++;
     const x = rand() * 112 - 56;
     const z = rand() * 112 - 56;
-    // Leave clear space around the house footprint and the road.
+    // Preserve the open house footprint and keep grass out of the road.
     if (Math.abs(x) < 8.5 && Math.abs(z) < 8.5) continue;
     if (Math.abs(z + 13) < 4.8) continue;
-    dummy.position.set(x, 0.0, z);
-    dummy.rotation.set((rand() - 0.5) * 0.18, rand() * Math.PI * 2, (rand() - 0.5) * 0.18);
-    const scale = 0.55 + rand() * 0.8;
+    dummy.position.set(x, 0.005, z);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const scale = 0.72 + rand() * 0.62;
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
-    blades.setMatrixAt(placed, dummy.matrix);
-    blades.setColorAt(placed, new THREE.Color(bladeColors[Math.floor(rand() * bladeColors.length)]));
+    tufts.setMatrixAt(placed, dummy.matrix);
+    tufts.setColorAt(placed, new THREE.Color(grassColors[Math.floor(rand() * grassColors.length)]));
     placed++;
   }
-  blades.count = placed;
-  blades.instanceMatrix.needsUpdate = true;
-  if (blades.instanceColor) blades.instanceColor.needsUpdate = true;
-  scene.add(blades);
+  tufts.count = placed;
+  tufts.instanceMatrix.needsUpdate = true;
+  if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
+  scene.add(tufts);
 }
 
 const road = new THREE.Mesh(
