@@ -216,6 +216,7 @@ footer {
         <button id="addLamp"><span>♧</span>Lamp</button>
         <button id="addSofa"><span>▰</span>Sofa</button>
         <button id="addCharacter"><span>♟</span>Character</button>
+        <button id="walkCycleBtn"><span>▶</span>Preview walk</button>
       </div>
     </div>
 
@@ -1983,8 +1984,52 @@ function resize() {
 }
 window.addEventListener("resize",resize);
 
+// A lightweight character motion preview. The walk cycle is deliberately
+// controlled by the user so characters can remain still while scenes are composed.
+let walkCycleEnabled = false;
+const characterClock = new THREE.Clock();
+
+function updateCharacterMotion(time) {
+  for (const asset of assetRoots) {
+    const rig = asset.userData.characterRig;
+    if (!rig) continue;
+    const phase = time * 5.2 + asset.position.x * 0.35;
+    const stride = walkCycleEnabled ? Math.sin(phase) : 0;
+    const opposite = walkCycleEnabled ? Math.sin(phase + Math.PI) : 0;
+    const breath = Math.sin(time * 1.7 + asset.position.x) * 0.012;
+
+    // Gentle breathing and weight shift remain visible even when not walking.
+    rig.pelvis.position.y = 1.05 + breath;
+    rig.pelvis.rotation.z = walkCycleEnabled
+      ? Math.sin(phase * 0.5) * 0.035 : Math.sin(time * 0.65) * 0.008;
+    rig.headPivot.rotation.y = Math.sin(time * 0.8 + asset.position.x) * 0.035;
+    rig.headPivot.rotation.x = Math.sin(time * 1.15 + asset.position.z) * 0.012;
+
+    rig.legs.forEach(leg => {
+      const swing = leg.side < 0 ? stride : opposite;
+      leg.hip.rotation.x = swing * 0.42;
+      leg.knee.rotation.x = Math.max(0, -swing) * 0.62;
+      leg.ankle.rotation.x = Math.max(0, swing) * 0.12;
+    });
+    rig.arms.forEach(arm => {
+      const swing = arm.side < 0 ? opposite : stride;
+      arm.shoulder.rotation.x = swing * 0.30;
+      arm.shoulder.rotation.z = arm.side * (0.035 + Math.abs(swing) * 0.025);
+      arm.elbow.rotation.x = walkCycleEnabled
+        ? -0.18 - Math.max(0, swing) * 0.22 : -0.08;
+      arm.wrist.rotation.x = Math.sin(time * 2.1 + arm.side) * 0.035;
+    });
+  }
+}
+
+document.getElementById("walkCycleBtn").addEventListener("click", event => {
+  walkCycleEnabled = !walkCycleEnabled;
+  event.currentTarget.textContent = walkCycleEnabled ? "■ Stop walk" : "▶ Preview walk";
+});
+
 function animate() {
   requestAnimationFrame(animate);
+  updateCharacterMotion(characterClock.getElapsedTime());
   controls.update();
   renderer.render(scene,camera);
 }
