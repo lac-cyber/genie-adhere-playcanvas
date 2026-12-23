@@ -758,10 +758,30 @@ function createHouse(parent, x = 0, z = 0) {
   box(g, "Main exterior walls", [10,6.1,8],
       [0,3.25,0], mats.wall);
 
-  // Horizontal exterior siding
+  // Horizontal exterior siding on the front and rear elevations.
   for (let y = 0.8; y < 6.1; y += 0.42) {
-    box(g, "Horizontal siding detail", [10.05,0.035,0.08],
+    box(g, "Front horizontal siding detail", [10.05,0.035,0.08],
         [0,y,-4.035], mats.cream);
+    box(g, "Rear horizontal siding detail", [10.05,0.035,0.08],
+        [0,y,4.035], mats.cream);
+  }
+
+  // Continue the fine siding seams around both side elevations.
+  for (const side of [-1, 1]) {
+    for (let y = 0.8; y < 6.1; y += 0.42) {
+      box(g, "Side wall horizontal siding detail", [0.08,0.035,8.05],
+          [side * 5.035,y,0], mats.cream);
+    }
+  }
+
+  // Substantial corner boards give the siding clean, finished edges.
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      box(g, "Exterior side corner trim", [0.16,6.15,0.2],
+          [side * 5.09,3.25,end * 3.94], mats.trim);
+      box(g, "Exterior front and rear corner trim", [0.2,6.15,0.16],
+          [side * 4.91,3.25,end * 4.12], mats.trim);
+    }
   }
 
   // Gable faces
