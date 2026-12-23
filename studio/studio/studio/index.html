@@ -658,19 +658,41 @@ function addAsset(parent, group, name, description, type) {
   return group;
 }
 
-function windowAssembly(parent, x, y, z, width = 1.35, height = 1.45) {
+function windowAssembly(parent, x, y, z, width = 1.35, height = 1.45, facing = 0) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
-  box(g, "Window surround", [width + 0.22, height + 0.22, 0.16],
+  g.rotation.y = facing;
+
+  // Recessed dark reveal gives the glazing real depth inside the wall.
+  box(g, "Window surround", [width + 0.24, height + 0.24, 0.18],
       [0,0,0], mats.trim);
-  box(g, "Window glass", [width, height, 0.08],
-      [0,0,-0.095], mats.glass);
-  box(g, "Vertical mullion", [0.055, height, 0.08],
-      [0,0,-0.15], mats.trim);
-  box(g, "Horizontal mullion", [width, 0.055, 0.08],
-      [0,0,-0.15], mats.trim);
-  box(g, "Window sill", [width + 0.3, 0.12, 0.28],
-      [0,-height/2 - 0.1,-0.03], mats.trim);
+  box(g, "Window shadow reveal", [width + 0.045, height + 0.045, 0.075],
+      [0,0,-0.115], material(0x26323a, 0.9));
+  box(g, "Window glass", [width - 0.12, height - 0.12, 0.045],
+      [0,0,-0.17], mats.glass);
+
+  // Four separate frame rails create a visible inset sash instead of a flat cross.
+  const rail = 0.085;
+  const frameZ = -0.215;
+  box(g, "Window frame left", [rail, height, 0.11],
+      [-width/2 + rail/2,0,frameZ], mats.trim);
+  box(g, "Window frame right", [rail, height, 0.11],
+      [width/2 - rail/2,0,frameZ], mats.trim);
+  box(g, "Window frame top", [width, rail, 0.11],
+      [0,height/2 - rail/2,frameZ], mats.trim);
+  box(g, "Window frame bottom", [width, rail, 0.11],
+      [0,-height/2 + rail/2,frameZ], mats.trim);
+
+  box(g, "Vertical mullion", [0.055, height - 0.12, 0.075],
+      [0,0,-0.225], mats.trim);
+  box(g, "Horizontal mullion", [width - 0.12, 0.055, 0.075],
+      [0,0,-0.225], mats.trim);
+  box(g, "Window sash lower rail", [width - 0.2, 0.035, 0.06],
+      [0,-0.18,-0.23], mats.trim);
+  box(g, "Window sill", [width + 0.34, 0.14, 0.32],
+      [0,-height/2 - 0.11,-0.055], mats.trim);
+  box(g, "Window sill apron", [width + 0.12, 0.12, 0.09],
+      [0,-height/2 - 0.23,0.015], mats.trim);
   parent.add(g);
   return g;
 }
@@ -817,6 +839,11 @@ function createHouse(parent, x = 0, z = 0) {
   windowAssembly(g,3.45,4.25,-4.09,1.25,1.45);
   windowAssembly(g,-0.8,2.0,-4.09,1.3,1.4);
   windowAssembly(g,2.2,2.0,-4.09,1.3,1.4);
+
+  // Rear elevation receives matching windows, facing outward from the back wall.
+  windowAssembly(g,-2.55,4.25,4.09,1.4,1.45,Math.PI);
+  windowAssembly(g,0.65,4.25,4.09,1.4,1.45,Math.PI);
+  windowAssembly(g,3.35,4.25,4.09,1.25,1.45,Math.PI);
 
   // Front door and trim
   box(g,"Door frame",[1.8,3.5,0.2],
