@@ -389,7 +389,7 @@ scene.add(ground);
   const tuftMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 1, side: THREE.DoubleSide
   });
-  const tuftCount = 26000;
+  const tuftCount = 80000;
   const tufts = new THREE.InstancedMesh(tuftGeometry, tuftMaterial, tuftCount);
   tufts.name = "Dense natural grass tufts";
   tufts.castShadow = false;
@@ -412,7 +412,7 @@ scene.add(ground);
     if (Math.abs(z + 13) < 4.8) continue;
     dummy.position.set(x, 0.005, z);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    const scale = 0.72 + rand() * 0.62;
+    const scale = 0.82 + rand() * 0.58;
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
     tufts.setMatrixAt(placed, dummy.matrix);
