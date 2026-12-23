@@ -593,8 +593,18 @@ const mats = {
   roof2: material(0x44596b, 0.88, { map: roofMap }),
   wood: material(0x815d43, 0.82),
   darkWood: material(0x4d392e, 0.86),
-  glass: material(0x78b6cf, 0.18, {
-    metalness: 0.15, transparent: true, opacity: 0.75
+  glass: new THREE.MeshPhysicalMaterial({
+    color: 0xa9cfdd,
+    metalness: 0.04,
+    roughness: 0.12,
+    transmission: 0.82,
+    thickness: 0.12,
+    transparent: true,
+    opacity: 0.42,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+    depthWrite: false,
+    side: THREE.DoubleSide
   }),
   metal: material(0x687783, 0.3, { metalness: 0.65 }),
   green: material(0x4c7045),
@@ -755,8 +765,50 @@ function createHouse(parent, x = 0, z = 0) {
   box(g, "Main foundation", [10.5,0.4,8.5],
       [0,0.2,0], mats.stone);
 
-  box(g, "Main exterior walls", [10,6.1,8],
-      [0,3.25,0], mats.wall);
+  // Build the front wall with real openings so the glass is not backed
+  // by an opaque wall. The openings align with the front windows and door.
+  const frontWall = new THREE.Shape();
+  frontWall.moveTo(-5, 0.2);
+  frontWall.lineTo(5, 0.2);
+  frontWall.lineTo(5, 6.3);
+  frontWall.lineTo(-5, 6.3);
+  frontWall.closePath();
+
+  const wallOpenings = [
+    [-2.55, 4.25, 1.4, 1.45],
+    [1.0, 4.25, 1.4, 1.45],
+    [3.45, 4.25, 1.25, 1.45],
+    [-0.8, 2.0, 1.3, 1.4],
+    [2.2, 2.0, 1.3, 1.4]
+  ];
+  for (const [wx, wy, ww, wh] of wallOpenings) {
+    const hole = new THREE.Path();
+    hole.moveTo(wx - ww/2, wy - wh/2);
+    hole.lineTo(wx - ww/2, wy + wh/2);
+    hole.lineTo(wx + ww/2, wy + wh/2);
+    hole.lineTo(wx + ww/2, wy - wh/2);
+    hole.closePath();
+    frontWall.holes.push(hole);
+  }
+  const doorOpening = new THREE.Path();
+  doorOpening.moveTo(-4.9, 0.2);
+  doorOpening.lineTo(-4.9, 3.65);
+  doorOpening.lineTo(-3.1, 3.65);
+  doorOpening.lineTo(-3.1, 0.2);
+  doorOpening.closePath();
+  frontWall.holes.push(doorOpening);
+
+  const wallGeometry = new THREE.ExtrudeGeometry(frontWall, {
+    depth: 8,
+    bevelEnabled: false,
+    curveSegments: 2
+  });
+  const wallMesh = new THREE.Mesh(wallGeometry, mats.wall);
+  wallMesh.name = "Main exterior walls with window openings";
+  wallMesh.position.z = -4;
+  wallMesh.castShadow = true;
+  wallMesh.receiveShadow = true;
+  g.add(wallMesh);
 
   // Horizontal exterior siding on the front and rear elevations.
   for (let y = 0.8; y < 6.1; y += 0.42) {
