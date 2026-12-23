@@ -1339,6 +1339,57 @@ function createInterior(parent) {
   const g = new THREE.Group();
   box(g,"Living room floor",[12,0.2,11],[0,-0.1,0],
       material(0x92795d));
+
+  // Individually staggered hardwood boards add warm, readable floor detail
+  // while using one instanced draw call to keep the scene light on Chromebooks.
+  {
+    const plankGeometry = new THREE.BoxGeometry(1, 0.035, 0.225);
+    const plankMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.72, metalness: 0.0
+    });
+    const plankCount = 520;
+    const planks = new THREE.InstancedMesh(plankGeometry, plankMaterial, plankCount);
+    planks.name = "Staggered natural hardwood floorboards";
+    planks.castShadow = false;
+    planks.receiveShadow = true;
+    const plankPalette = [
+      0x9b7654, 0xa7835e, 0x896647, 0xb08b64, 0x98704e
+    ];
+    const dummy = new THREE.Object3D();
+    let plankSeed = 48127;
+    const plankRand = () => {
+      plankSeed = (plankSeed * 1664525 + 1013904223) >>> 0;
+      return plankSeed / 4294967296;
+    };
+    let index = 0;
+    const rowSpacing = 0.235;
+    const rowCount = 46;
+    for (let row = 0; row < rowCount; row++) {
+      const z = -5.38 + row * rowSpacing;
+      let x = -6 + (row % 2 ? -0.45 : 0);
+      while (x < 6 && index < plankCount) {
+        const length = 1.15 + plankRand() * 0.95;
+        const centre = x + length / 2;
+        const clippedLength = Math.min(length, 6 - x);
+        if (clippedLength > 0.12) {
+          dummy.position.set(x + clippedLength / 2, 0.022, z);
+          dummy.scale.set(clippedLength, 1, 1);
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          planks.setMatrixAt(index, dummy.matrix);
+          planks.setColorAt(index, new THREE.Color(
+            plankPalette[Math.floor(plankRand() * plankPalette.length)]
+          ));
+          index++;
+        }
+        x += length;
+      }
+    }
+    planks.count = index;
+    planks.instanceMatrix.needsUpdate = true;
+    if (planks.instanceColor) planks.instanceColor.needsUpdate = true;
+    g.add(planks);
+  }
   box(g,"Back wall",[12,6,0.22],[0,3,5.4],mats.cream);
   box(g,"Left wall",[0.22,6,11],[-6,3,0],mats.wall);
   box(g,"Right wall",[0.22,6,11],[6,3,0],mats.wall);
