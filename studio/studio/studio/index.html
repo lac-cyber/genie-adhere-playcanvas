@@ -1386,6 +1386,41 @@ function createInterior(parent) {
       material(0x8a9d83));
 
   createLamp(g,-4.5,-1.5);
+
+  // A layered living-room rug softens the floor and anchors the seating area.
+  const rugMat = material(0x8b7770, 0.98, {
+    map: fabricMap,
+    bumpMap: fabricMap,
+    bumpScale: 0.035
+  });
+  roundedBox(g,"Large woven living-room rug",[7.0,0.055,4.2],
+      [0,0.035,-0.45],rugMat,0.16);
+  roundedBox(g,"Rug inner border",[6.65,0.018,3.85],
+      [0,0.069,-0.45],material(0xb39a7e,0.98),0.12);
+  for (const x of [-3.15,3.15]) {
+    box(g,"Rug woven edge detail",[0.045,0.012,3.55],
+        [x,0.082,-0.45],material(0x66564e,0.98));
+  }
+
+  // Warm ceiling pendant and soft practical light give the room depth.
+  cylinder(g,"Pendant ceiling canopy",0.22,0.22,0.08,
+      [0,5.92,-0.4],mats.gold);
+  cylinder(g,"Pendant stem",0.035,0.035,0.58,
+      [0,5.62,-0.4],mats.metal);
+  const pendantShade = new THREE.Mesh(
+    new THREE.SphereGeometry(0.38,24,16,0,Math.PI*2,0,Math.PI*0.62),
+    material(0xe8d5b4,0.42,{side:THREE.DoubleSide})
+  );
+  pendantShade.position.set(0,5.25,-0.4);
+  g.add(pendantShade);
+  const ceilingGlow = new THREE.PointLight(0xffd6a1,1.5,10,2);
+  ceilingGlow.position.set(0,4.95,-0.4);
+  g.add(ceilingGlow);
+
+  const windowFill = new THREE.PointLight(0xc5dded,0.65,9,2);
+  windowFill.position.set(-2.0,3.7,4.1);
+  g.add(windowFill);
+
   return g;
 }
 
