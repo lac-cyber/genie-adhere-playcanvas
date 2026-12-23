@@ -348,7 +348,82 @@ ground.rotation.x = -Math.PI / 2;
 // Keep the world ground below room floors and building foundations to prevent z-fighting.
 ground.position.y = -0.08;
 ground.receiveShadow = true;
+
 scene.add(ground);
+
+// Dense, short grass tufts create a soft lawn surface rather than isolated spikes.
+// Each instanced tuft contains several thin, gently bent blades; no blade casts shadows.
+{
+  const tuftPositions = [];
+  const tuftColors = [];
+  const bladeDirections = 4;
+  for (let blade = 0; blade < bladeDirections; blade++) {
+    const angle = (blade / bladeDirections) * Math.PI * 2;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    const wx = -dz;
+    const wz = dx;
+    const bend = 0.018 + (blade % 2) * 0.006;
+    const levels = [
+      { y: 0, reach: 0, width: 0.009 },
+      { y: 0.038, reach: bend * 0.45, width: 0.006 },
+      { y: 0.078 + (blade % 2) * 0.012, reach: bend, width: 0.0008 }
+    ];
+    for (let segment = 0; segment < 2; segment++) {
+      const a = levels[segment];
+      const b = levels[segment + 1];
+      const base = tuftPositions.length / 3;
+      tuftPositions.push(
+        dx * a.reach - wx * a.width, a.y, dz * a.reach - wz * a.width,
+        dx * a.reach + wx * a.width, a.y, dz * a.reach + wz * a.width,
+        dx * b.reach - wx * b.width, b.y, dz * b.reach - wz * b.width,
+        dx * b.reach + wx * b.width, b.y, dz * b.reach + wz * b.width
+      );
+      tuftColors.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
+  }
+  const tuftGeometry = new THREE.BufferGeometry();
+  tuftGeometry.setAttribute("position", new THREE.Float32BufferAttribute(tuftPositions, 3));
+  tuftGeometry.setIndex(tuftColors);
+  tuftGeometry.computeVertexNormals();
+  const tuftMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 1, side: THREE.DoubleSide
+  });
+  const tuftCount = 80000;
+  const tufts = new THREE.InstancedMesh(tuftGeometry, tuftMaterial, tuftCount);
+  tufts.name = "Dense natural grass tufts";
+  tufts.castShadow = false;
+  tufts.receiveShadow = false;
+  const dummy = new THREE.Object3D();
+  let seed = 73129;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const grassColors = [0x718e58, 0x829b62, 0x587747, 0x91a66c, 0x667f4e];
+  let placed = 0;
+  let attempts = 0;
+  while (placed < tuftCount && attempts < tuftCount * 5) {
+    attempts++;
+    const x = rand() * 112 - 56;
+    const z = rand() * 112 - 56;
+    // Preserve the open house footprint and keep grass out of the road.
+    if (Math.abs(x) < 8.5 && Math.abs(z) < 8.5) continue;
+    if (Math.abs(z + 13) < 4.8) continue;
+    dummy.position.set(x, 0.005, z);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const scale = 0.82 + rand() * 0.58;
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    tufts.setMatrixAt(placed, dummy.matrix);
+    tufts.setColorAt(placed, new THREE.Color(grassColors[Math.floor(rand() * grassColors.length)]));
+    placed++;
+  }
+  tufts.count = placed;
+  tufts.instanceMatrix.needsUpdate = true;
+  if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
+  scene.add(tufts);
+}
 
 const road = new THREE.Mesh(
   new THREE.BoxGeometry(120, 0.06, 8),
@@ -455,18 +530,41 @@ function surfaceTexture(kind, repeatX = 2, repeatY = 2) {
         ctx.fillRect(x + 62, y, 2, 29);
       }
     }
+  } else if (kind === "grass") {
+    // Fine, layered colour flecks and tiny strokes make the entire ground read
+    // as a continuous lawn; close-up 3D tufts provide the extra depth.
+    let grassSeed = 9137;
+    const grassRand = () => {
+      grassSeed = (grassSeed * 1664525 + 1013904223) >>> 0;
+      return grassSeed / 4294967296;
+    };
+    for (let i = 0; i < 5200; i++) {
+      const x = grassRand() * 256;
+      const y = grassRand() * 256;
+      ctx.globalAlpha = 0.10 + grassRand() * 0.16;
+      ctx.fillStyle = colors[Math.floor(grassRand() * colors.length)];
+      ctx.fillRect(x, y, 1 + grassRand() * 2, 1 + grassRand() * 2);
+    }
+    for (let i = 0; i < 1800; i++) {
+      const x = grassRand() * 256;
+      const y = grassRand() * 256;
+      const h = 2 + grassRand() * 5;
+      ctx.globalAlpha = 0.16 + grassRand() * 0.16;
+      ctx.strokeStyle = colors[Math.floor(grassRand() * colors.length)];
+      ctx.lineWidth = 0.7 + grassRand() * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (grassRand() - 0.5) * 2, y - h);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   } else {
     for (let i = 0; i < 1150; i++) {
       const x = (i * 73) % 256;
       const y = (i * 137) % 256;
       ctx.fillStyle = colors[i % colors.length];
-      if (kind === "grass") {
-        ctx.globalAlpha = 0.24;
-        ctx.fillRect(x, y, 1, 5 + (i % 5));
-      } else {
-        ctx.globalAlpha = kind === "asphalt" ? 0.28 : 0.2;
-        ctx.fillRect(x, y, 1 + (i % 3), 1 + (i % 2));
-      }
+      ctx.globalAlpha = kind === "asphalt" ? 0.28 : 0.2;
+      ctx.fillRect(x, y, 1 + (i % 3), 1 + (i % 2));
     }
     ctx.globalAlpha = 1;
   }
