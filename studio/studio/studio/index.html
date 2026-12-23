@@ -1406,9 +1406,58 @@ function createInterior(parent) {
   // Window and curtains
   box(g,"Window frame",[3.1,2.35,0.18],[-2.0,3.7,5.24],mats.trim);
   box(g,"Window glass",[2.8,2.1,0.08],[-2.0,3.7,5.12],mats.glass);
-  for (const xx of [-3.65,-0.35]) {
-    box(g,"Curtain panel",[0.75,2.8,0.12],[xx,3.45,5.0],
-        material(0x8296a8));
+  // Soft pleated curtains use a gently rippled fabric surface instead of
+  // flat boxes. Fine vertical folds catch the window light naturally.
+  const curtainMat = material(0x8296a8,0.94,{
+    side:THREE.DoubleSide,
+    map:fabricMap,
+    bumpMap:fabricMap,
+    bumpScale:0.018
+  });
+  for (const panelX of [-3.65,-0.35]) {
+    const positions = [];
+    const indices = [];
+    const columns = 18;
+    const rows = 20;
+    const width = 0.92;
+    const height = 2.8;
+    for (let row = 0; row <= rows; row++) {
+      const v = row / rows;
+      for (let col = 0; col <= columns; col++) {
+        const u = col / columns;
+        const x = (u - 0.5) * width;
+        const fold = Math.cos(u * Math.PI * 10) * 0.055;
+        const gentleWave = Math.sin(v * Math.PI) * 0.025;
+        const y = (0.5 - v) * height;
+        const z = fold + gentleWave;
+        positions.push(x,y,z);
+        if (row < rows && col < columns) {
+          const a = row * (columns + 1) + col;
+          const b = a + columns + 1;
+          indices.push(a,b,a+1,b,b+1,a+1);
+        }
+      }
+    }
+    const curtainGeometry = new THREE.BufferGeometry();
+    curtainGeometry.setAttribute("position",
+      new THREE.Float32BufferAttribute(positions,3));
+    curtainGeometry.setIndex(indices);
+    curtainGeometry.computeVertexNormals();
+    const curtain = new THREE.Mesh(curtainGeometry,curtainMat);
+    curtain.name = "Naturally pleated hanging curtain";
+    curtain.position.set(panelX,3.45,5.0);
+    curtain.castShadow = true;
+    curtain.receiveShadow = true;
+    g.add(curtain);
+
+    // A slim fabric tieback gathers each panel slightly near its lower half.
+    const tieback = new THREE.Mesh(
+      new THREE.TorusGeometry(0.13,0.025,8,20),
+      material(0xb49b7c,0.85)
+    );
+    tieback.position.set(panelX,2.65,5.07);
+    tieback.rotation.y = Math.PI/2;
+    g.add(tieback);
   }
   cylinder(g,"Curtain rod",0.045,0.045,3.8,[-2.0,5.1,5.0],mats.gold)
     .rotation.z = Math.PI/2;
