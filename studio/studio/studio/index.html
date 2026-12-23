@@ -870,6 +870,81 @@ function createHouse(parent, x = 0, z = 0) {
   windowAssembly(g,-0.8,2.0,-4.09,1.3,1.4);
   windowAssembly(g,2.2,2.0,-4.09,1.3,1.4);
 
+  // Rear elevation windows use the existing through-openings in the
+  // house shell, so the glazing remains genuinely clear from either side.
+  const rearWindows = [
+    [-2.55, 4.25, 1.4, 1.45],
+    [1.0, 4.25, 1.4, 1.45],
+    [3.45, 4.25, 1.25, 1.45],
+    [-0.8, 2.0, 1.3, 1.4],
+    [2.2, 2.0, 1.3, 1.4]
+  ];
+  for (const [wx, wy, ww, wh] of rearWindows) {
+    const rearWindow = windowAssembly(g, wx, wy, 4.09, ww, wh);
+    rearWindow.rotation.y = Math.PI;
+    for (const side of [-1, 1]) {
+      const sx = wx + side * (ww / 2 + 0.2);
+      box(g, "Rear raised window shutter", [0.3, wh + 0.12, 0.12],
+          [sx, wy, 4.19], mats.trim);
+      for (let slat = -1; slat <= 1; slat++) {
+        box(g, "Rear shutter horizontal slat", [0.24, 0.045, 0.035],
+            [sx, wy + slat * 0.34, 4.265], mats.cream);
+      }
+    }
+  }
+
+  // Finished rear entry: framed door, raised panels, hardware and threshold.
+  const rearEntry = new THREE.Group();
+  rearEntry.position.set(-4.0, 0, 4.12);
+  rearEntry.rotation.y = Math.PI;
+  box(rearEntry, "Rear door frame", [1.8, 3.5, 0.2],
+      [0,1.9,0], mats.trim);
+  box(rearEntry, "Rear exterior door", [1.48, 3.2, 0.12],
+      [0,1.85,-0.14], mats.wood);
+  box(rearEntry, "Rear door upper raised panel", [1.08, 1.18, 0.045],
+      [0,2.42,-0.22], mats.darkWood);
+  box(rearEntry, "Rear door lower raised panel", [1.08, 0.82, 0.045],
+      [0,1.38,-0.22], mats.darkWood);
+  for (const hy of [0.75, 1.85, 2.95]) {
+    box(rearEntry, "Rear door hinge", [0.07,0.24,0.035],
+        [-0.69,hy,-0.225], mats.metal);
+  }
+  cylinder(rearEntry, "Rear door handle rose", 0.095, 0.095, 0.035,
+      [0.57,1.82,-0.25], mats.metal);
+  box(rearEntry, "Rear door lever", [0.22,0.045,0.045],
+      [0.68,1.82,-0.28], mats.metal);
+  g.add(rearEntry);
+  box(g, "Rear door threshold", [1.95,0.12,0.34],
+      [-4.0,0.32,4.18], mats.stone);
+
+  // Rear practical light and matching foundation ventilation.
+  box(g, "Rear entry lantern backplate", [0.25,0.42,0.1],
+      [-2.72,2.45,4.18], mats.metal);
+  box(g, "Rear entry lantern glass", [0.2,0.32,0.18],
+      [-2.72,2.45,4.28], material(0xf1d49a,0.3,{
+        emissive:0x6b4518, emissiveIntensity:0.3
+      }));
+  for (const x of [-4.45,-1.8,1.0,4.35]) {
+    box(g, "Rear foundation ventilation recess", [0.72,0.32,0.055],
+        [x,0.48,4.075], mats.metal);
+    for (let i=0;i<4;i++) {
+      box(g, "Rear foundation vent louver", [0.62,0.025,0.035],
+          [x,0.37+i*0.075,4.12], mats.trim);
+    }
+  }
+
+  // Side elevations receive matching corner caps, base trim and downpipes.
+  for (const side of [-1,1]) {
+    box(g, "Side wall base trim", [0.18,0.22,7.85],
+        [side*5.08,0.52,0], mats.trim);
+    box(g, "Side wall upper fascia trim", [0.18,0.2,8.05],
+        [side*5.08,6.12,0], mats.trim);
+    for (const end of [-1,1]) {
+      cylinder(g, "Rear and side rainwater downpipe", 0.065,0.065,5.65,
+          [side*5.08,3.15,end*4.58], mats.metal);
+    }
+  }
+
   // Front door and trim
   box(g,"Door frame",[1.8,3.5,0.2],
       [-4.0,1.9,-4.12],mats.trim);
