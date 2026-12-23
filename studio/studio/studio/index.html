@@ -215,6 +215,7 @@ footer {
         <button id="addBush"><span>🌿</span>Bush</button>
         <button id="addLamp"><span>♧</span>Lamp</button>
         <button id="addSofa"><span>▰</span>Sofa</button>
+        <button id="addCharacter"><span>♟</span>Character</button>
       </div>
     </div>
 
@@ -1421,6 +1422,115 @@ function createSofa(parent,x=0,z=0) {
     "Furniture");
 }
 
+
+function createCharacter(parent,x=-2,z=-7.2) {
+  const root = new THREE.Group();
+  root.position.set(x,0,z);
+  const hoodieMat = material(0x202126,0.92);
+  const hoodieLight = material(0x303139,0.88);
+  const seamMat = material(0x55545a,0.92);
+  const skinMat = material(0xb97858,0.84);
+  const skinLight = material(0xc98968,0.78);
+  const hairMat = material(0x171719,0.96);
+  const hairShade = material(0x252429,0.94);
+  const eyeWhite = material(0xe8ded2,0.45);
+  const irisMat = material(0xd66f27,0.42,{metalness:0.04});
+  const pupilMat = material(0x171313,0.28);
+  const shoeMat = material(0x17191d,0.82);
+  const scarMat = material(0x8e4f48,0.8);
+  const sphere = (p,name,scale,pos,mat,segments=24) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1,segments,16),mat);
+    m.name=name; m.scale.set(...scale); m.position.set(...pos);
+    m.castShadow=true; m.receiveShadow=true; p.add(m); return m;
+  };
+  const capsule = (p,name,radius,length,pos,mat) => {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,4,10),mat);
+    m.name=name; m.position.set(...pos); m.castShadow=true; m.receiveShadow=true;
+    p.add(m); return m;
+  };
+  const line = (p,name,points,radius,mat) => {
+    const curve = new THREE.CatmullRomCurve3(points.map(v=>new THREE.Vector3(...v)));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(curve,16,radius,6,false),mat);
+    m.name=name; m.castShadow=true; p.add(m); return m;
+  };
+
+  const pelvis = new THREE.Group(); pelvis.name="Character pelvis and torso rig"; pelvis.position.y=1.05; root.add(pelvis);
+  roundedBox(pelvis,"Fitted dark hoodie torso",[0.82,1.02,0.48],[0,0.45,0],hoodieMat,0.22);
+  roundedBox(pelvis,"Hoodie lower hem",[0.84,0.105,0.49],[0,-0.025,0],hoodieLight,0.045);
+  roundedBox(pelvis,"Hoodie front pocket",[0.48,0.20,0.035],[0,0.22,0.247],hoodieLight,0.065);
+  line(pelvis,"Hoodie pocket seam",[[-0.22,0.31,0.27],[0,0.27,0.28],[0.22,0.31,0.27]],0.009,seamMat);
+  line(pelvis,"Left hoodie drawstring",[[-0.075,0.88,0.245],[-0.08,0.66,0.26],[-0.075,0.56,0.26]],0.012,hoodieLight);
+  line(pelvis,"Right hoodie drawstring",[[0.075,0.88,0.245],[0.08,0.66,0.26],[0.075,0.56,0.26]],0.012,hoodieLight);
+  capsule(pelvis,"Neck",0.16,0.20,[0,1.02,0],skinMat);
+  sphere(pelvis,"Hood behind neck",[0.39,0.42,0.20],[0,0.98,-0.16],hoodieLight);
+  const headPivot = new THREE.Group(); headPivot.name="Head and facial expression pivot";
+  headPivot.position.set(0,1.22,0.015); pelvis.add(headPivot);
+  sphere(headPivot,"Head",[0.43,0.53,0.37],[0,0.16,0.015],skinMat,32);
+  sphere(headPivot,"Jaw and chin",[0.31,0.22,0.30],[0,-0.13,0.075],skinLight,24);
+  sphere(headPivot,"Left ear",[0.09,0.14,0.09],[-0.41,0.13,0.015],skinMat);
+  sphere(headPivot,"Right ear",[0.09,0.14,0.09],[0.41,0.13,0.015],skinMat);
+  for (const side of [-1,1]) {
+    sphere(headPivot,side<0?"Left eye white":"Right eye white",[0.105,0.067,0.035],[side*0.16,0.20,0.342],eyeWhite);
+    sphere(headPivot,side<0?"Left amber iris":"Right amber iris",[0.041,0.048,0.022],[side*0.16,0.195,0.373],irisMat);
+    sphere(headPivot,side<0?"Left pupil":"Right pupil",[0.018,0.030,0.012],[side*0.16,0.195,0.392],pupilMat);
+    sphere(headPivot,side<0?"Left eye glint":"Right eye glint",[0.009,0.012,0.006],[side*0.17,0.215,0.403],eyeWhite,12);
+    line(headPivot,side<0?"Left expressive brow":"Right expressive brow",
+      [[side*0.27,0.30,0.345],[side*0.16,0.34,0.36],[side*0.055,0.31,0.35]],0.025,hairMat);
+  }
+  line(headPivot,"Subtle mouth line",[[-0.075,-0.02,0.355],[0,-0.045,0.37],[0.075,-0.02,0.355]],0.012,scarMat);
+  line(headPivot,"Cheek scar",[[0.20,0.06,0.338],[0.25,0.015,0.347],[0.29,-0.055,0.325]],0.014,scarMat);
+  sphere(headPivot,"Messy hair crown",[0.45,0.22,0.39],[0,0.53,-0.005],hairMat,28);
+  sphere(headPivot,"Hair fringe left",[0.19,0.15,0.13],[-0.20,0.43,0.29],hairShade);
+  sphere(headPivot,"Hair fringe centre",[0.18,0.17,0.13],[0.015,0.42,0.32],hairMat);
+  sphere(headPivot,"Hair fringe right",[0.17,0.13,0.12],[0.21,0.46,0.27],hairShade);
+  for (let i=0;i<5;i++) {
+    const x=(i-2)*0.14, v=[0.04,0.12,0.16,0.09,0.02][i];
+    const lock=sphere(headPivot,"Irregular swept hair lock "+(i+1),[0.085,0.22+v*0.22,0.085],
+      [x,0.63+v*0.35,0.015],i%2?hairShade:hairMat,16);
+    lock.rotation.z=(i-2)*-0.16;
+  }
+
+  const arms=[];
+  for (const side of [-1,1]) {
+    const shoulder=new THREE.Group(); shoulder.name=side<0?"Left shoulder joint":"Right shoulder joint";
+    shoulder.position.set(side*0.47,0.83,0); pelvis.add(shoulder);
+    sphere(shoulder,"Shoulder cap",[0.19,0.20,0.20],[0,-0.02,0],hoodieLight);
+    capsule(shoulder,"Upper hoodie sleeve",0.135,0.48,[0,-0.29,0],hoodieMat);
+    const elbow=new THREE.Group(); elbow.name=side<0?"Left elbow joint":"Right elbow joint";
+    elbow.position.set(0,-0.55,0); shoulder.add(elbow);
+    sphere(elbow,"Elbow sleeve joint",[0.13,0.14,0.14],[0,0,0],hoodieMat);
+    capsule(elbow,"Forearm sleeve",0.115,0.43,[0,-0.25,0],hoodieMat);
+    const wrist=new THREE.Group(); wrist.name=side<0?"Left wrist":"Right wrist";
+    wrist.position.set(0,-0.51,0); elbow.add(wrist);
+    sphere(wrist,"Hand palm",[0.105,0.13,0.075],[0,-0.075,0.025],skinMat);
+    for (let f=0;f<4;f++) {
+      const finger=capsule(wrist,"Finger "+(f+1),0.027,0.105,[(f-1.5)*0.052,-0.205,0.04],skinLight);
+      finger.rotation.z=(f-1.5)*-0.045;
+    }
+    capsule(wrist,"Thumb",0.032,0.095,[side*0.13,-0.11,0.045],skinMat).rotation.z=side*-0.72;
+    arms.push({shoulder,elbow,wrist,side});
+  }
+
+  const legs=[];
+  for (const side of [-1,1]) {
+    const hip=new THREE.Group(); hip.name=side<0?"Left hip joint":"Right hip joint";
+    hip.position.set(side*0.22,-0.05,0); pelvis.add(hip);
+    capsule(hip,"Dark hoodie trouser thigh",0.145,0.48,[0,-0.29,0],hoodieMat);
+    const knee=new THREE.Group(); knee.name=side<0?"Left knee joint":"Right knee joint";
+    knee.position.set(0,-0.55,0); hip.add(knee);
+    sphere(knee,"Knee form",[0.13,0.14,0.14],[0,0,0],hoodieLight);
+    capsule(knee,"Trouser lower leg",0.12,0.49,[0,-0.29,0],hoodieMat);
+    const ankle=new THREE.Group(); ankle.name=side<0?"Left ankle":"Right ankle";
+    ankle.position.set(0,-0.56,0); knee.add(ankle);
+    sphere(ankle,"Dark low-top shoe",[0.17,0.105,0.27],[0,-0.07,0.09],shoeMat);
+    roundedBox(ankle,"Shoe sole",[0.33,0.055,0.43],[0,-0.13,0.09],material(0x393a3e,0.92),0.035);
+    legs.push({hip,knee,ankle,side});
+  }
+  root.userData.characterRig={pelvis,headPivot,arms,legs};
+  root.userData.description="First native 3D GrowKaz-inspired character prototype: fitted dark hoodie, layered messy hair, amber eyes, cheek scar, articulated shoulders, elbows, wrists, fingers, hips, knees and ankles. Appearance prototype; detailed animation and interactions are later steps.";
+  return addAsset(parent,root,"GrowKaz Character Prototype","Slim articulated 3D character with a dark fitted hoodie, layered messy black hair, amber eyes, cheek scar and separate limb joints and fingers.","Character");
+}
+
 function createInterior(parent) {
   const g = new THREE.Group();
   box(g,"Living room floor",[12,0.2,11],[0,-0.1,0],
@@ -1808,6 +1918,9 @@ function addSofa() {
 function addLamp() {
   createLamp(interior,Math.random()*5-2.5,Math.random()*3);
 }
+function addCharacter() {
+  createCharacter(exterior,(Math.random()-0.5)*2,-7.2);
+}
 
 document.getElementById("exteriorBtn").addEventListener("click",()=>setMode("exterior"));
 document.getElementById("interiorBtn").addEventListener("click",()=>setMode("interior"));
@@ -1817,6 +1930,7 @@ document.getElementById("addCar").addEventListener("click",addCar);
 document.getElementById("addHouse").addEventListener("click",addHouse);
 document.getElementById("addSofa").addEventListener("click",addSofa);
 document.getElementById("addLamp").addEventListener("click",addLamp);
+document.getElementById("addCharacter").addEventListener("click",addCharacter);
 
 document.getElementById("resetBtn").addEventListener("click",()=>{
   setMode(currentMode);
