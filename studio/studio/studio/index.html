@@ -1999,27 +1999,49 @@ function resize() {
 }
 window.addEventListener("resize",resize);
 
-// A lightweight character motion preview. The walk cycle is deliberately
-// controlled by the user so characters can remain still while scenes are composed.
+// Character motion controls. Characters remain still for scene composition
+// until the user starts a short, forward walk to a visible stopping point.
 let walkCycleEnabled = false;
 let expressionPreviewEnabled = false;
+let walkStartedAt = 0;
+let walkStartPositions = new Map();
+const walkDuration = 3.8;
+const walkDistance = 2.8;
 const characterClock = new THREE.Clock();
 
 function updateCharacterMotion(time) {
   for (const asset of assetRoots) {
     const rig = asset.userData.characterRig;
     if (!rig) continue;
-    const phase = time * 5.2 + asset.position.x * 0.35;
+
+    let walkProgress = 0;
+    if (walkCycleEnabled) {
+      walkProgress = Math.min(1, Math.max(0, (time - walkStartedAt) / walkDuration));
+      const startZ = walkStartPositions.has(asset) ? walkStartPositions.get(asset) : asset.position.z;
+      // Move the complete character root, not just the legs, so the walk has real travel.
+      asset.position.z = startZ + walkDistance * walkProgress;
+      if (walkProgress >= 1) {
+        walkCycleEnabled = false;
+        document.getElementById("walkCycleBtn").textContent = "▶ Walk again";
+      }
+    }
+
+    const phase = walkCycleEnabled
+      ? (time - walkStartedAt) * Math.PI * 2 * 0.72 + asset.position.x * 0.18 : 0;
     const stride = walkCycleEnabled ? Math.sin(phase) : 0;
     const opposite = walkCycleEnabled ? Math.sin(phase + Math.PI) : 0;
     const breath = Math.sin(time * 1.7 + asset.position.x) * 0.012;
+    const bodyBob = walkCycleEnabled ? Math.abs(Math.sin(phase * 2)) * 0.028 : 0;
 
-    // Gentle breathing and weight shift remain visible even when not walking.
-    rig.pelvis.position.y = 1.05 + breath;
+    // Pelvis bob, torso counter-rotation and head stabilization create a
+    // more believable transfer of weight during each step.
+    rig.pelvis.position.y = 1.05 + breath + bodyBob;
     rig.pelvis.rotation.z = walkCycleEnabled
       ? Math.sin(phase * 0.5) * 0.035 : Math.sin(time * 0.65) * 0.008;
+    rig.pelvis.rotation.x = walkCycleEnabled ? -0.035 + Math.sin(phase) * 0.012 : 0;
     rig.headPivot.rotation.y = Math.sin(time * 0.8 + asset.position.x) * 0.035;
-    rig.headPivot.rotation.x = Math.sin(time * 1.15 + asset.position.z) * 0.012;
+    rig.headPivot.rotation.x = Math.sin(time * 1.15 + asset.position.z) * 0.012
+      - (walkCycleEnabled ? 0.012 : 0);
 
     // A quick, staggered eyelid squeeze creates a natural blink without adding
     // heavy geometry or changing the character's eye design.
@@ -2043,18 +2065,23 @@ function updateCharacterMotion(time) {
     rig.mouthLine.scale.y = expressionPreviewEnabled
       ? 1+Math.max(0,expressionWave)*0.55 : 1;
 
+    // Alternating leg swings, knee lift and ankle counter-rotation approximate
+    // planted-foot contact while the character travels forward.
     rig.legs.forEach(leg => {
       const swing = leg.side < 0 ? stride : opposite;
-      leg.hip.rotation.x = swing * 0.42;
-      leg.knee.rotation.x = Math.max(0, -swing) * 0.62;
-      leg.ankle.rotation.x = Math.max(0, swing) * 0.12;
+      const kneeBend = walkCycleEnabled ? Math.max(0, swing) * 0.52 : 0;
+      leg.hip.rotation.x = swing * 0.36;
+      leg.knee.rotation.x = kneeBend;
+      leg.ankle.rotation.x = walkCycleEnabled
+        ? -leg.hip.rotation.x * 0.55 - kneeBend * 0.35 + Math.max(0, -swing) * 0.06
+        : 0;
     });
     rig.arms.forEach(arm => {
       const swing = arm.side < 0 ? opposite : stride;
-      arm.shoulder.rotation.x = swing * 0.30;
+      arm.shoulder.rotation.x = swing * 0.27;
       arm.shoulder.rotation.z = arm.side * (0.035 + Math.abs(swing) * 0.025);
       arm.elbow.rotation.x = walkCycleEnabled
-        ? -0.18 - Math.max(0, swing) * 0.22 : -0.08;
+        ? -0.16 - Math.max(0, swing) * 0.18 : -0.08;
       arm.wrist.rotation.x = Math.sin(time * 2.1 + arm.side) * 0.035;
       // Small independent finger curls keep the hands from looking rigid.
       arm.fingers.forEach((finger,index) => {
@@ -2067,8 +2094,18 @@ function updateCharacterMotion(time) {
 }
 
 document.getElementById("walkCycleBtn").addEventListener("click", event => {
-  walkCycleEnabled = !walkCycleEnabled;
-  event.currentTarget.textContent = walkCycleEnabled ? "■ Stop walk" : "▶ Preview walk";
+  if (walkCycleEnabled) {
+    walkCycleEnabled = false;
+    event.currentTarget.textContent = "▶ Walk again";
+    return;
+  }
+  walkStartPositions = new Map(
+    assetRoots.filter(asset => asset.userData.characterRig)
+      .map(asset => [asset, asset.position.z])
+  );
+  walkStartedAt = characterClock.getElapsedTime();
+  walkCycleEnabled = true;
+  event.currentTarget.textContent = "■ Stop walk";
 });
 
 document.getElementById("expressionBtn").addEventListener("click", event => {
