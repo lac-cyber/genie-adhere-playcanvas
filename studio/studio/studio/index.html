@@ -1497,10 +1497,14 @@ function createCharacter(parent,x=-2,z=-7.2) {
   sphere(pelvis,"Hood behind neck",[0.39,0.42,0.20],[0,0.98,-0.16],hoodieLight);
   const headPivot = new THREE.Group(); headPivot.name="Head and facial expression pivot";
   headPivot.position.set(0,1.22,0.015); pelvis.add(headPivot);
-  sphere(headPivot,"Head",[0.43,0.53,0.37],[0,0.16,0.015],skinMat,32);
-  sphere(headPivot,"Jaw and chin",[0.31,0.22,0.30],[0,-0.13,0.075],skinLight,24);
-  sphere(headPivot,"Left ear",[0.09,0.14,0.09],[-0.41,0.13,0.015],skinMat);
-  sphere(headPivot,"Right ear",[0.09,0.14,0.09],[0.41,0.13,0.015],skinMat);
+  sphere(headPivot,"Head",[0.405,0.52,0.37],[0,0.16,0.015],skinMat,32);
+  sphere(headPivot,"Jaw and chin",[0.30,0.20,0.30],[0,-0.13,0.075],skinLight,24);
+  sphere(headPivot,"Left ear",[0.065,0.115,0.075],[-0.385,0.13,0.015],skinMat);
+  sphere(headPivot,"Right ear",[0.065,0.115,0.075],[0.385,0.13,0.015],skinMat);
+  // A restrained nose bridge and tip give the face a readable human profile
+  // without changing the established eye spacing, scar, hair or expression rig.
+  sphere(headPivot,"Nose bridge",[0.043,0.085,0.047],[0,0.105,0.365],skinLight,20);
+  sphere(headPivot,"Nose tip",[0.052,0.035,0.045],[0,0.055,0.397],skinMat,18);
   const eyes=[];
   const brows=[];
   for (const side of [-1,1]) {
