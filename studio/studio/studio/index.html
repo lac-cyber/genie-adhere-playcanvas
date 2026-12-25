@@ -1425,7 +1425,7 @@ function createSofa(parent,x=0,z=0) {
 }
 
 
-function createCharacter(parent,x=-2,z=-7.2) {
+function createCharacter(parent,x=-2,z=-7.2,characterName="GrowKaz Character Prototype") {
   const root = new THREE.Group();
   root.position.set(x,0,z);
   const hoodieMat = material(0x202126,0.92);
@@ -1599,7 +1599,7 @@ function createCharacter(parent,x=-2,z=-7.2) {
   }
   root.userData.characterRig={pelvis,headPivot,arms,legs,eyes,brows,mouthLine};
   root.userData.description="First native 3D GrowKaz-inspired character prototype: fitted dark hoodie, layered messy hair, amber eyes, cheek scar, articulated shoulders, elbows, wrists, fingers, hips, knees and ankles. Appearance prototype; detailed animation and interactions are later steps.";
-  return addAsset(parent,root,"GrowKaz Character Prototype","Slim articulated 3D character with a dark fitted hoodie, layered messy black hair, amber eyes, cheek scar and separate limb joints and fingers.","Character");
+  return addAsset(parent,root,characterName,"Slim articulated 3D character with a dark fitted hoodie, layered messy black hair, amber eyes, cheek scar and separate limb joints and fingers.","Character");
 }
 
 function createInterior(parent) {
@@ -1990,7 +1990,10 @@ function addLamp() {
   createLamp(interior,Math.random()*5-2.5,Math.random()*3);
 }
 function addCharacter() {
-  createCharacter(exterior,(Math.random()-0.5)*2,-7.2);
+  const characterNumber = assetRoots.filter(asset => asset.userData.type === "Character").length + 1;
+  const characterName = "Character " + String(characterNumber).padStart(2,"0");
+  const character = createCharacter(exterior,(Math.random()-0.5)*2,-7.2,characterName);
+  selectAsset(character);
 }
 
 document.getElementById("exteriorBtn").addEventListener("click",()=>setMode("exterior"));
