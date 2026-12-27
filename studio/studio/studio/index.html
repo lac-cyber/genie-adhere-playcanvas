@@ -262,9 +262,14 @@ footer {
     <div class="panel-title">Integration</div>
     <div class="right-card">
       <div class="field"><span>Cloudflare</span><span>Deployed</span></div>
-      <div class="field"><span>Browser bridge</span><span>Pending</span></div>
-      <div class="field"><span>Claude control</span><span>Not connected</span></div>
-      <p>The remote editing connection will be added after the local 3D editor is validated.</p>
+      <div class="field"><span>Browser bridge</span><span id="bridgeStatus">Not paired</span></div>
+      <div class="field"><span>Claude control</span><span id="claudeStatus">Waiting for pairing</span></div>
+      <p>In Claude, call <strong>bridge_pair</strong>. Enter the one-time code below. It expires after five minutes.</p>
+      <div class="field">
+        <input id="bridgeCode" type="text" maxlength="8" autocomplete="one-time-code" placeholder="8-character code" aria-label="Claude pairing code">
+        <button id="connectBridgeBtn" type="button">Connect</button>
+      </div>
+      <p id="bridgeMessage" role="status">The private API key stays on the server.</p>
     </div>
 
     <div class="panel-title">Selection</div>
@@ -295,6 +300,65 @@ footer {
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+
+const bridgeStatus = document.getElementById("bridgeStatus");
+const claudeStatus = document.getElementById("claudeStatus");
+const bridgeMessage = document.getElementById("bridgeMessage");
+const bridgeCodeInput = document.getElementById("bridgeCode");
+const connectBridgeButton = document.getElementById("connectBridgeBtn");
+let studioBridgeSocket = null;
+let bridgeHeartbeat = null;
+
+function setBridgeState(connected, message) {
+  bridgeStatus.textContent = connected ? "Connected" : "Not connected";
+  claudeStatus.textContent = connected ? "Relay paired" : "Waiting for pairing";
+  bridgeMessage.textContent = message;
+}
+
+connectBridgeButton.addEventListener("click", () => {
+  const code = bridgeCodeInput.value.trim().toUpperCase();
+  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+    setBridgeState(false, "Enter the eight-character code from Claude.");
+    return;
+  }
+  if (studioBridgeSocket) studioBridgeSocket.close();
+  const socketUrl = new URL("/bridge/connect", window.location.href);
+  socketUrl.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  socketUrl.searchParams.set("code", code);
+  const socket = new WebSocket(socketUrl);
+  studioBridgeSocket = socket;
+  connectBridgeButton.disabled = true;
+  bridgeMessage.textContent = "Connecting securely…";
+  socket.addEventListener("open", () => {
+    bridgeCodeInput.value = "";
+    connectBridgeButton.disabled = false;
+    setBridgeState(true, "Secure browser relay connected. Scene editing is not enabled yet.");
+    socket.send(JSON.stringify({ type: "ping" }));
+    bridgeHeartbeat = window.setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" }));
+    }, 20000);
+  });
+  socket.addEventListener("message", event => {
+    try {
+      const data = JSON.parse(event.data);
+      if (data.type === "pong") bridgeMessage.textContent = "Connected to Claude's secure relay.";
+    } catch { /* Ignore messages until scene tools are enabled. */ }
+  });
+  socket.addEventListener("error", () => {
+    connectBridgeButton.disabled = false;
+    setBridgeState(false, "Connection failed. Check the code and try again.");
+  });
+  socket.addEventListener("close", () => {
+    if (bridgeHeartbeat !== null) window.clearInterval(bridgeHeartbeat);
+    bridgeHeartbeat = null;
+    if (studioBridgeSocket === socket) {
+      studioBridgeSocket = null;
+      connectBridgeButton.disabled = false;
+      setBridgeState(false, "Disconnected. Generate a new pairing code in Claude to reconnect.");
+    }
+  });
+});
 
 const viewport = document.getElementById("viewport");
 const scene = new THREE.Scene();
