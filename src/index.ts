@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { env } from "cloudflare:workers";
+import { DurableObject, env } from "cloudflare:workers";
 
 function createServer() {
   const server = new McpServer({
@@ -84,6 +84,15 @@ export default {
     // Public health check; exposes no credentials or project data.
     if (url.pathname === "/healthz" && request.method === "GET") {
       return new Response("Genie Adhere MCP is online.");
+    }
+
+    // Route the browser's one-time pairing WebSocket to the studio relay.
+    // The private MCP API key is never exposed to the browser.
+    if (url.pathname.startsWith("/bridge/")) {
+      const bridgeUrl = new URL(request.url);
+      bridgeUrl.pathname = bridgeUrl.pathname.slice("/bridge".length);
+      const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
+      return env.STUDIO_BRIDGE.get(id).fetch(new Request(bridgeUrl, request));
     }
 
     // Only expose the MCP endpoint.
