@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./studio/studio/studio" },
   "observability": { "enabled": true },
+  "preview_urls": true,
   "previews": {},
   "durable_objects": {
     "bindings": [{ "name": "STUDIO_BRIDGE", "class_name": "StudioBridge" }]
