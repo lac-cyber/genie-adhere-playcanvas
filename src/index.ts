@@ -86,13 +86,16 @@ export default {
       return new Response("Genie Adhere MCP is online.");
     }
 
-    // Route the browser's one-time pairing WebSocket to the studio relay.
-    // The private MCP API key is never exposed to the browser.
-    if (url.pathname.startsWith("/bridge/")) {
+    // Expose only the one-time browser WebSocket handshake. Pairing-code
+    // creation and status remain private to the authenticated MCP endpoint.
+    if (url.pathname === "/bridge/connect" && request.method === "GET") {
       const bridgeUrl = new URL(request.url);
-      bridgeUrl.pathname = bridgeUrl.pathname.slice("/bridge".length);
+      bridgeUrl.pathname = "/connect";
       const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
       return env.STUDIO_BRIDGE.get(id).fetch(new Request(bridgeUrl, request));
+    }
+    if (url.pathname.startsWith("/bridge/")) {
+      return new Response("Not found.", { status: 404 });
     }
 
     // Only expose the MCP endpoint.
