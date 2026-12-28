@@ -1,18 +1,15 @@
-/**
- * For more details on how to configure Wrangler, refer to:
- * https://developers.cloudflare.com/workers/wrangler/configuration/
- */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "genie-adhere-playcanvas",
-	"main": "src/index.ts",
-	"compatibility_date": "2026-07-02",
-	"compatibility_flags": ["nodejs_compat"],
-	"assets": {
-		"directory": "./studio/studio/studio",
-	},
-	"observability": {
-		"enabled": true,
-	},
-	"previews": {},
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "genie-adhere-playcanvas",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./studio/studio/studio" },
+  "observability": { "enabled": true },
+  "preview_urls": true,
+  "previews": {},
+  "durable_objects": {
+    "bindings": [{ "name": "STUDIO_BRIDGE", "class_name": "StudioBridge" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StudioBridge"] }]
 }

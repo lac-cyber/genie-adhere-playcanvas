@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
+import { DurableObject, env } from "cloudflare:workers";
 
 function createServer() {
   const server = new McpServer({
@@ -27,32 +28,35 @@ function createServer() {
     }),
   );
 
-  // Reports the connection state without modifying any project.
+  server.registerTool(
+    "bridge_pair",
+    {
+      description: "Create a one-time five-minute pairing code for the open Genie Adhere browser studio. Enter the returned code in the studio Integration panel.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
+      const stub = env.STUDIO_BRIDGE.get(id);
+      const response = await stub.fetch("https://bridge.internal/pair", { method: "POST" });
+      const result = await response.json() as { code?: string; error?: string };
+      if (!response.ok || !result.code) throw new Error(result.error ?? "Could not create a pairing code.");
+      return { content: [{ type: "text", text: `Pairing code: ${result.code}\nIt expires in five minutes. Enter it in the Genie Adhere studio's Integration panel.` }] };
+    },
+  );
+
   server.registerTool(
     "bridge_status",
     {
-      description:
-        "Check the Cloudflare server and PlayCanvas browser bridge connection status.",
+      description: "Check whether the Genie Adhere browser studio is paired and connected.",
       inputSchema: z.object({}),
     },
-    async () => ({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            {
-              server: "online",
-              browserBridge: "not_configured",
-              playCanvasEditor: "not_connected",
-              sceneEditingEnabled: false,
-              nextStep: "Configure the secure PlayCanvas browser relay.",
-            },
-            null,
-            2,
-          ),
-        },
-      ],
-    }),
+    async () => {
+      const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
+      const stub = env.STUDIO_BRIDGE.get(id);
+      const response = await stub.fetch("https://bridge.internal/status");
+      const result = await response.json();
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    },
   );
 
   return server;
@@ -80,6 +84,18 @@ export default {
     // Public health check; exposes no credentials or project data.
     if (url.pathname === "/healthz" && request.method === "GET") {
       return new Response("Genie Adhere MCP is online.");
+    }
+
+    // Expose only the one-time browser WebSocket handshake. Pairing-code
+    // creation and status remain private to the authenticated MCP endpoint.
+    if (url.pathname === "/bridge/connect" && request.method === "GET") {
+      const bridgeUrl = new URL(request.url);
+      bridgeUrl.pathname = "/connect";
+      const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
+      return env.STUDIO_BRIDGE.get(id).fetch(new Request(bridgeUrl, request));
+    }
+    if (url.pathname.startsWith("/bridge/")) {
+      return new Response("Not found.", { status: 404 });
     }
 
     // Only expose the MCP endpoint.
@@ -113,3 +129,69 @@ export default {
     return handler(request, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
+
+
+interface PairingRecord { code: string; expiresAt: number; }
+
+export class StudioBridge extends DurableObject<Env> {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/pair" && request.method === "POST") {
+      if (this.ctx.getWebSockets().length > 0) return Response.json({ error: "The studio is already connected." }, { status: 409 });
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      const code = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
+      await this.ctx.storage.put("pairing", { code, expiresAt: Date.now() + 300000 } satisfies PairingRecord);
+      return Response.json({ code, expiresInSeconds: 300 });
+    }
+    if (url.pathname === "/status" && request.method === "GET") {
+      const connected = this.ctx.getWebSockets().length > 0;
+      const lastSeen = await this.ctx.storage.get<number>("lastSeen");
+      return Response.json({
+        server: "online",
+        browserBridge: connected ? "connected" : "not_connected",
+        playCanvasEditor: connected ? "connected" : "not_connected",
+        sceneEditingEnabled: false,
+        lastSeen: lastSeen ? new Date(lastSeen).toISOString() : null,
+        nextStep: connected ? "Browser relay is paired. Scene-editing tools are not enabled yet." : "Call bridge_pair, then enter its one-time code in the studio."
+      });
+    }
+    if (url.pathname === "/connect" && request.method === "GET") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket upgrade required.", { status: 426 });
+      const supplied = (url.searchParams.get("code") ?? "").toUpperCase();
+      const record = await this.ctx.storage.get<PairingRecord>("pairing");
+      if (!record || record.expiresAt < Date.now() || supplied !== record.code) return new Response("Pairing code is invalid or expired.", { status: 401 });
+      if (this.ctx.getWebSockets().length > 0) return new Response("A studio browser is already connected.", { status: 409 });
+      await this.ctx.storage.delete("pairing");
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ role: "studio" });
+      await this.ctx.storage.put("lastSeen", Date.now());
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    return new Response("Not found.", { status: 404 });
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    if (typeof message !== "string") return;
+    try {
+      const data = JSON.parse(message) as { type?: string };
+      if (data.type === "ping") {
+        await this.ctx.storage.put("lastSeen", Date.now());
+        socket.send(JSON.stringify({ type: "pong", at: Date.now() }));
+      }
+    } catch {
+      socket.send(JSON.stringify({ type: "error", message: "Invalid bridge message." }));
+    }
+  }
+
+  async webSocketClose(socket: WebSocket, code: number, reason: string) {
+    socket.close(code, reason);
+  }
+
+  async webSocketError(socket: WebSocket) {
+    socket.close(1011, "Bridge connection error.");
+  }
+}
