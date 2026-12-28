@@ -151,7 +151,7 @@ export class StudioBridge extends DurableObject<Env> {
       return Response.json({
         server: "online",
         browserBridge: connected ? "connected" : "not_connected",
-        playCanvasEditor: connected ? "connected" : "not_connected",
+        studio: connected ? "connected" : "not_connected",
         sceneEditingEnabled: false,
         lastSeen: lastSeen ? new Date(lastSeen).toISOString() : null,
         nextStep: connected ? "Browser relay is paired. Scene-editing tools are not enabled yet." : "Call bridge_pair, then enter its one-time code in the studio."
@@ -159,10 +159,35 @@ export class StudioBridge extends DurableObject<Env> {
     }
     if (url.pathname === "/connect" && request.method === "GET") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket upgrade required.", { status: 426 });
+      const origin = request.headers.get("Origin");
+      const allowedOrigin = "https://genie-adhere-playcanvas.genie-adhere.workers.dev";
+      if (origin !== allowedOrigin) return new Response("Origin not allowed.", { status: 403 });
+
+      const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const attemptKey = `bridge-attempts:${clientIp}`;
+      const attempts = await this.ctx.storage.get<{ count: number; windowEndsAt: number; blockedUntil?: number }>(attemptKey);
+      const now = Date.now();
+      if (attempts?.blockedUntil && attempts.blockedUntil > now) {
+        return new Response("Too many pairing attempts. Try again later.", { status: 429 });
+      }
+      if (attempts?.windowEndsAt && attempts.windowEndsAt <= now) {
+        await this.ctx.storage.delete(attemptKey);
+      }
+
       const supplied = (url.searchParams.get("code") ?? "").toUpperCase();
       const record = await this.ctx.storage.get<PairingRecord>("pairing");
-      if (!record || record.expiresAt < Date.now() || supplied !== record.code) return new Response("Pairing code is invalid or expired.", { status: 401 });
+      if (!record || record.expiresAt < now || supplied !== record.code) {
+        const current = attempts?.windowEndsAt && attempts.windowEndsAt > now ? attempts : { count: 0, windowEndsAt: now + 600000 };
+        const count = current.count + 1;
+        await this.ctx.storage.put(attemptKey, {
+          count,
+          windowEndsAt: current.windowEndsAt,
+          ...(count >= 5 ? { blockedUntil: now + 600000 } : {}),
+        });
+        return new Response("Pairing code is invalid or expired.", { status: 401 });
+      }
       if (this.ctx.getWebSockets().length > 0) return new Response("A studio browser is already connected.", { status: 409 });
+      await this.ctx.storage.delete(attemptKey);
       await this.ctx.storage.delete("pairing");
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
@@ -187,8 +212,8 @@ export class StudioBridge extends DurableObject<Env> {
     }
   }
 
-  async webSocketClose(socket: WebSocket, code: number, reason: string) {
-    socket.close(code, reason);
+  async webSocketClose(_socket: WebSocket, _code: number, _reason: string) {
+    // Cloudflare has already closed the socket before invoking this callback.
   }
 
   async webSocketError(socket: WebSocket) {
