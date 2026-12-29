@@ -59,6 +59,45 @@ function createServer() {
     },
   );
 
+
+  async function runStudioCommand(command: "get_state" | "scene_list" | "scene_inspect", args: Record<string, unknown> = {}) {
+    const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
+    const stub = env.STUDIO_BRIDGE.get(id);
+    const response = await stub.fetch("https://bridge.internal/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command, args }),
+    });
+    const result = await response.json() as { ok?: boolean; data?: unknown; error?: string };
+    if (!response.ok || !result.ok) throw new Error(result.error ?? "Studio command failed.");
+    return { content: [{ type: "text" as const, text: JSON.stringify(result.data, null, 2) }] };
+  }
+
+  server.registerTool(
+    "get_state",
+    {
+      description: "Read the current Genie Adhere studio mode, selection, camera, and asset count. Read-only; does not modify the scene.",
+      inputSchema: z.object({}),
+    },
+    async () => runStudioCommand("get_state"),
+  );
+  server.registerTool(
+    "scene_list",
+    {
+      description: "List the named scene assets, types, visibility, and positions in Genie Adhere. Read-only; does not modify the scene.",
+      inputSchema: z.object({}),
+    },
+    async () => runStudioCommand("scene_list"),
+  );
+  server.registerTool(
+    "scene_inspect",
+    {
+      description: "Inspect one scene asset by its exact name, or inspect the currently selected asset when no name is supplied. Read-only; does not modify the scene.",
+      inputSchema: z.object({ name: z.string().max(120).optional() }),
+    },
+    async ({ name }) => runStudioCommand("scene_inspect", name ? { name } : {}),
+  );
+
   return server;
 }
 
@@ -134,8 +173,49 @@ export default {
 interface PairingRecord { code: string; expiresAt: number; }
 
 export class StudioBridge extends DurableObject<Env> {
+  private pendingCommands = new Map<string, {
+    resolve: (value: { ok: boolean; data?: unknown; error?: string }) => void;
+    reject: (error: Error) => void;
+  }>();
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/command" && request.method === "POST") {
+      let payload: { command?: string; args?: Record<string, unknown> };
+      try {
+        payload = await request.json() as { command?: string; args?: Record<string, unknown> };
+      } catch {
+        return Response.json({ ok: false, error: "Invalid command payload." }, { status: 400 });
+      }
+      const command = payload.command;
+      if (!command || !["get_state", "scene_list", "scene_inspect"].includes(command)) {
+        return Response.json({ ok: false, error: "Unsupported read-only command." }, { status: 400 });
+      }
+      const socket = this.ctx.getWebSockets()[0];
+      if (!socket) return Response.json({ ok: false, error: "The studio browser is not connected." }, { status: 409 });
+      const id = crypto.randomUUID();
+      try {
+        const result = await new Promise<{ ok: boolean; data?: unknown; error?: string }>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            this.pendingCommands.delete(id);
+            reject(new Error("The studio did not respond within eight seconds."));
+          }, 8000);
+          this.pendingCommands.set(id, {
+            resolve: (value) => { clearTimeout(timer); resolve(value); },
+            reject: (error) => { clearTimeout(timer); reject(error); },
+          });
+          try {
+            socket.send(JSON.stringify({ type: "command", id, command, args: payload.args ?? {} }));
+          } catch (error) {
+            clearTimeout(timer);
+            this.pendingCommands.delete(id);
+            reject(error instanceof Error ? error : new Error("Could not send command to studio."));
+          }
+        });
+        return Response.json(result, { status: result.ok ? 200 : 400 });
+      } catch (error) {
+        return Response.json({ ok: false, error: error instanceof Error ? error.message : "Studio command failed." }, { status: 504 });
+      }
+    }
     if (url.pathname === "/pair" && request.method === "POST") {
       if (this.ctx.getWebSockets().length > 0) return Response.json({ error: "The studio is already connected." }, { status: 409 });
       const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -202,7 +282,15 @@ export class StudioBridge extends DurableObject<Env> {
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     if (typeof message !== "string") return;
     try {
-      const data = JSON.parse(message) as { type?: string };
+      const data = JSON.parse(message) as { type?: string; id?: string; ok?: boolean; data?: unknown; error?: string };
+      if (data.type === "result" && typeof data.id === "string") {
+        const pending = this.pendingCommands.get(data.id);
+        if (pending) {
+          this.pendingCommands.delete(data.id);
+          pending.resolve({ ok: data.ok === true, data: data.data, error: data.error });
+        }
+        return;
+      }
       if (data.type === "ping") {
         await this.ctx.storage.put("lastSeen", Date.now());
         socket.send(JSON.stringify({ type: "pong", at: Date.now() }));

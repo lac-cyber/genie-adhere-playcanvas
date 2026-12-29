@@ -310,6 +310,79 @@ const connectBridgeButton = document.getElementById("connectBridgeBtn");
 let studioBridgeSocket = null;
 let bridgeHeartbeat = null;
 
+
+function handleReadOnlyStudioCommand(command, args) {
+  const vector = value => ({ x: Number(value.x.toFixed(3)), y: Number(value.y.toFixed(3)), z: Number(value.z.toFixed(3)) });
+  const worldPosition = object => {
+    const position = new THREE.Vector3();
+    object.getWorldPosition(position);
+    return vector(position);
+  };
+  if (command === "get_state") {
+    return {
+      mode: currentMode,
+      assetCount: assetRoots.length,
+      selectedAsset: selectedRoot ? selectedRoot.name : null,
+      camera: { position: vector(camera.position), target: vector(controls.target) },
+      visibleGroups: { exterior: exterior.visible, interior: interior.visible }
+    };
+  }
+  if (command === "scene_list") {
+    return {
+      mode: currentMode,
+      assets: assetRoots.slice(0, 150).map(asset => ({
+        name: asset.name,
+        type: asset.userData.type || "Unknown",
+        description: asset.userData.description || "",
+        visible: asset.visible,
+        position: worldPosition(asset)
+      })),
+      truncated: assetRoots.length > 150
+    };
+  }
+  if (command === "scene_inspect") {
+    const requestedName = typeof args.name === "string" ? args.name.trim() : "";
+    const asset = requestedName
+      ? assetRoots.find(item => item.name === requestedName)
+      : selectedRoot;
+    if (!asset) throw new Error(requestedName ? "No asset matches that exact name." : "No asset is currently selected.");
+    const meshes = [];
+    asset.traverse(object => {
+      if (object.isMesh && meshes.length < 60) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        meshes.push({
+          name: object.name || "Unnamed mesh",
+          geometry: object.geometry?.type || "Unknown",
+          materials: materials.filter(Boolean).map(mat => ({
+            name: mat.name || "Unnamed material",
+            type: mat.type,
+            color: mat.color?.getHexString ? "#" + mat.color.getHexString() : null,
+            roughness: typeof mat.roughness === "number" ? Number(mat.roughness.toFixed(3)) : null,
+            metalness: typeof mat.metalness === "number" ? Number(mat.metalness.toFixed(3)) : null,
+            transparent: Boolean(mat.transparent),
+            opacity: typeof mat.opacity === "number" ? Number(mat.opacity.toFixed(3)) : null
+          }))
+        });
+      }
+    });
+    const rotation = asset.rotation;
+    return {
+      name: asset.name,
+      type: asset.userData.type || "Unknown",
+      description: asset.userData.description || "",
+      visible: asset.visible,
+      position: worldPosition(asset),
+      rotationRadians: vector(rotation),
+      scale: vector(asset.scale),
+      directChildren: asset.children.length,
+      meshCount: meshes.length,
+      meshes,
+      truncated: meshes.length >= 60
+    };
+  }
+  throw new Error("Unsupported read-only command.");
+}
+
 function setBridgeState(connected, message) {
   bridgeStatus.textContent = connected ? "Connected" : "Not connected";
   claudeStatus.textContent = connected ? "Relay paired" : "Waiting for pairing";
@@ -342,8 +415,22 @@ connectBridgeButton.addEventListener("click", () => {
   socket.addEventListener("message", event => {
     try {
       const data = JSON.parse(event.data);
-      if (data.type === "pong") bridgeMessage.textContent = "Connected to Claude's secure relay.";
-    } catch { /* Ignore messages until scene tools are enabled. */ }
+      if (data.type === "pong") {
+        bridgeMessage.textContent = "Connected to Claude's secure relay.";
+        return;
+      }
+      if (data.type === "command" && typeof data.id === "string") {
+        try {
+          const result = handleReadOnlyStudioCommand(data.command, data.args || {});
+          socket.send(JSON.stringify({ type: "result", id: data.id, ok: true, data: result }));
+        } catch (error) {
+          socket.send(JSON.stringify({
+            type: "result", id: data.id, ok: false,
+            error: error instanceof Error ? error.message : "Studio inspection failed."
+          }));
+        }
+      }
+    } catch { /* Ignore malformed relay messages. */ }
   });
   socket.addEventListener("error", () => {
     connectBridgeButton.disabled = false;
