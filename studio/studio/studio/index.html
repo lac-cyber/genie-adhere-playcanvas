@@ -2522,7 +2522,8 @@ function updateCharacterMotion(time) {
 
     // Arms swing opposite the legs, with a bent elbow and delayed wrist.
     rig.arms.forEach(arm => {
-      const swing = arm.side < 0 ? stride : opposite;
+      // Arms counter-swing against the leg on the same side of the body.
+      const swing = arm.side < 0 ? opposite : stride;
       arm.shoulder.rotation.x = swing * 0.48;
       arm.shoulder.rotation.z = arm.side * (0.045 + Math.abs(swing) * 0.045);
       arm.elbow.rotation.x = walking
