@@ -425,6 +425,59 @@ function handleReadOnlyStudioCommand(command, args) {
       truncated: offset + pageMeshes.length < allMeshes.length
     };
   }
+  if (command === "animation_inspect") {
+    const requestedName = typeof args.name === "string" ? args.name.trim() : "";
+    const asset = requestedName
+      ? assetRoots.find(item => item.name === requestedName)
+      : selectedRoot;
+    if (!asset) throw new Error(requestedName ? "No asset matches that exact name." : "No asset is currently selected.");
+    const rig = asset.userData.characterRig;
+    if (!rig) throw new Error("The selected asset is not a character with an animation rig.");
+    const time = characterClock.getElapsedTime();
+    const progress = walkCycleEnabled
+      ? Math.min(1, Math.max(0, (time - walkStartedAt) / walkDuration)) : 0;
+    const phase = walkCycleEnabled
+      ? (time - walkStartedAt) * Math.PI * 2 * 0.72 + asset.position.x * 0.18 : 0;
+    const blinkPhase = (time + asset.position.x * 0.31) % 4.2;
+    const blinkOpenness = Number((1 - 0.94 * Math.max(0, 1 - Math.abs(blinkPhase - 4.02) / 0.11)).toFixed(3));
+    const rotation = object => ({
+      x: Number(object.rotation.x.toFixed(3)),
+      y: Number(object.rotation.y.toFixed(3)),
+      z: Number(object.rotation.z.toFixed(3))
+    });
+    return {
+      name: asset.name,
+      animationState: walkCycleEnabled ? (walkStopAt === null ? "walking" : "slowing_to_stop") : "idle",
+      walk: {
+        enabled: walkCycleEnabled,
+        progress: Number(progress.toFixed(3)),
+        distanceTravelled: Number((walkDistance * smoothStep(progress)).toFixed(3)),
+        stopping: walkStopAt !== null
+      },
+      expressionPreview: expressionPreviewEnabled ? "cycling_curiosity_and_concern" : "subtle_idle",
+      blink: { openness: blinkOpenness, phaseSeconds: Number((time % 4.2).toFixed(3)) },
+      pose: {
+        pelvis: { position: vector(rig.pelvis.position), rotation: rotation(rig.pelvis) },
+        head: { rotation: rotation(rig.headPivot) },
+        arms: rig.arms.map(arm => ({
+          side: arm.side < 0 ? "left" : "right",
+          shoulderRotation: rotation(arm.shoulder),
+          elbowRotation: rotation(arm.elbow),
+          wristRotation: rotation(arm.wrist),
+          thumbRotation: rotation(arm.thumbPivot),
+          fingerRotations: arm.fingers.map(rotation)
+        })),
+        legs: rig.legs.map(leg => ({
+          side: leg.side < 0 ? "left" : "right",
+          hipRotation: rotation(leg.hip),
+          kneeRotation: rotation(leg.knee),
+          anklePosition: vector(leg.ankle.position),
+          ankleRotation: rotation(leg.ankle)
+        }))
+      },
+      readOnly: true
+    };
+  }
   throw new Error("Unsupported read-only command.");
 }
 
