@@ -2413,112 +2413,134 @@ const smoothStep = value => {
 const characterClock = new THREE.Clock();
 
 function updateCharacterMotion(time) {
+  // Capture the shared walk state once so every character completes the same
+  // cycle. Previously, the first character could switch the global flag off
+  // before the remaining characters had been updated.
+  const walking = walkCycleEnabled;
+  const progress = walking
+    ? Math.min(1, Math.max(0, (time - walkStartedAt) / walkDuration))
+    : 0;
+  const easedProgress = smoothStep(progress);
+  const finishedStopping = walking && walkStopAt !== null
+    && time - walkStopAt >= walkStopDuration;
+  const finishedWalking = walking && walkStopAt === null && progress >= 1;
+
   for (const asset of assetRoots) {
     const rig = asset.userData.characterRig;
     if (!rig) continue;
 
-    let walkProgress = 0;
     let gaitStrength = 0;
-    if (walkCycleEnabled) {
-      walkProgress = Math.min(1, Math.max(0, (time - walkStartedAt) / walkDuration));
-      const easedProgress = smoothStep(walkProgress);
-      const startZ = walkStartPositions.has(asset) ? walkStartPositions.get(asset) : asset.position.z;
-      // Ease in and out so the character accelerates and settles instead of snapping.
-      asset.position.z = startZ + walkDistance * easedProgress;
-      gaitStrength = Math.pow(Math.max(0, Math.sin(Math.PI * walkProgress)), 0.42);
+    if (walking) {
+      const startZ = walkStartPositions.has(asset)
+        ? walkStartPositions.get(asset) : asset.position.z;
+      const targetZ = startZ + walkDistance * easedProgress;
+      asset.position.z = targetZ;
+      gaitStrength = Math.pow(Math.max(0, Math.sin(Math.PI * progress)), 0.42);
+
       if (walkStopAt !== null) {
         const stopProgress = smoothStep((time - walkStopAt) / walkStopDuration);
         const stopFrom = walkStopPositions.get(asset);
         if (stopFrom !== undefined) {
-          asset.position.z = stopFrom + (startZ + walkDistance * easedProgress - stopFrom) * (1-stopProgress);
+          asset.position.z = stopFrom + (targetZ - stopFrom) * (1 - stopProgress);
         }
-        gaitStrength *= 1-stopProgress;
-        if (time - walkStopAt >= walkStopDuration) {
-          walkCycleEnabled = false;
-          walkStopAt = null;
-          document.getElementById("walkCycleBtn").textContent = "▶ Walk again";
-        }
-      } else if (walkProgress >= 1) {
-        walkCycleEnabled = false;
-        gaitStrength = 0;
-        document.getElementById("walkCycleBtn").textContent = "▶ Walk again";
+        gaitStrength *= 1 - stopProgress;
       }
     }
 
-    const phase = walkCycleEnabled
-      ? (time - walkStartedAt) * Math.PI * 2 * 0.72 + asset.position.x * 0.18 : 0;
-    const stride = walkCycleEnabled ? Math.sin(phase) * gaitStrength : 0;
-    const opposite = walkCycleEnabled ? Math.sin(phase + Math.PI) * gaitStrength : 0;
+    const phase = walking
+      ? (time - walkStartedAt) * Math.PI * 2 * 0.72 + asset.position.x * 0.18
+      : 0;
+    const stride = walking ? Math.sin(phase) * gaitStrength : 0;
+    const opposite = walking ? Math.sin(phase + Math.PI) * gaitStrength : 0;
     const breath = Math.sin(time * 1.7 + asset.position.x) * 0.012;
-    const bodyBob = walkCycleEnabled ? Math.abs(Math.sin(phase * 2)) * 0.028 * gaitStrength : 0;
+    const bodyBob = walking
+      ? Math.abs(Math.sin(phase * 2)) * 0.022 * gaitStrength : 0;
 
-    // Pelvis bob, torso counter-rotation and head stabilization create a
-    // more believable transfer of weight during each step.
+    // Add restrained pelvis sway and yaw, with a counter-moving head to keep
+    // the character's upper body from feeling mechanically locked together.
     rig.pelvis.position.y = 1.05 + breath + bodyBob;
-    rig.pelvis.rotation.z = walkCycleEnabled
-      ? Math.sin(phase * 0.5) * 0.035 : Math.sin(time * 0.65) * 0.008;
-    rig.pelvis.rotation.x = walkCycleEnabled ? -0.035 + Math.sin(phase) * 0.012 : 0;
-    rig.headPivot.rotation.y = Math.sin(time * 0.8 + asset.position.x) * 0.035;
+    rig.pelvis.rotation.z = walking
+      ? Math.sin(phase * 0.5) * 0.028 * gaitStrength
+      : Math.sin(time * 0.65) * 0.008;
+    rig.pelvis.rotation.y = walking
+      ? Math.sin(phase) * 0.045 * gaitStrength : Math.sin(time * 0.42) * 0.006;
+    rig.pelvis.rotation.x = walking
+      ? -0.018 + Math.sin(phase) * 0.018 * gaitStrength : 0;
+    rig.headPivot.rotation.y = -rig.pelvis.rotation.y * 0.55
+      + Math.sin(time * 0.8 + asset.position.x) * 0.018;
+    rig.headPivot.rotation.z = -rig.pelvis.rotation.z * 0.45;
     rig.headPivot.rotation.x = Math.sin(time * 1.15 + asset.position.z) * 0.012
-      - (walkCycleEnabled ? 0.012 : 0);
+      - (walking ? 0.008 * gaitStrength : 0);
 
     // A quick, staggered eyelid squeeze creates a natural blink without adding
     // heavy geometry or changing the character's eye design.
     const blinkPhase = (time + asset.position.x * 0.31) % 4.2;
-    const blink = Math.max(0,1-Math.abs(blinkPhase-4.02)/0.11);
+    const blink = Math.max(0, 1 - Math.abs(blinkPhase - 4.02) / 0.11);
     rig.eyes.forEach(eye => {
-      const openness = 1-0.94*blink;
-      eye.white.scale.y = 0.067*openness;
-      eye.iris.scale.y = 0.048*openness;
-      eye.pupil.scale.y = 0.030*openness;
-      eye.glint.scale.y = 0.012*openness;
+      const openness = 1 - 0.94 * blink;
+      eye.white.scale.y = 0.067 * openness;
+      eye.iris.scale.y = 0.048 * openness;
+      eye.pupil.scale.y = 0.030 * openness;
+      eye.glint.scale.y = 0.012 * openness;
     });
 
-    // The optional preview cycles through restrained curious and concerned
-    // looks using the existing brows and mouth, rather than swapping faces.
-    const expressionWave = Math.sin(time*1.25 + asset.position.x*0.4);
+    const expressionWave = Math.sin(time * 1.25 + asset.position.x * 0.4);
     rig.brows.forEach(brow => {
-      const amount = expressionPreviewEnabled ? expressionWave*0.12 : Math.sin(time*0.45)*0.008;
-      brow.mesh.rotation.z = brow.side*amount;
+      const amount = expressionPreviewEnabled
+        ? expressionWave * 0.12 : Math.sin(time * 0.45) * 0.008;
+      brow.mesh.rotation.z = brow.side * amount;
     });
     rig.mouthLine.scale.y = expressionPreviewEnabled
-      ? 1+Math.max(0,expressionWave)*0.55 : 1;
+      ? 1 + Math.max(0, expressionWave) * 0.55 : 1;
 
-    // Each leg has a separate stance and swing window. The foot stays lower
-    // through most of stance, then lifts during swing; ankle rotation counters
-    // the leg so the shoe does not point rigidly with the shin.
+    // Each leg has a planted stance followed by a lifted swing. The ankle
+    // counter-rotates through swing to keep the shoe from pointing with the shin.
     rig.legs.forEach(leg => {
-      const legPhase = ((time - walkStartedAt) * 0.72 + (leg.side < 0 ? 0 : 0.5) + 10) % 1;
+      const legPhase = ((time - walkStartedAt) * 0.72
+        + (leg.side < 0 ? 0 : 0.5) + 10) % 1;
       const inSwing = legPhase > 0.62;
       const swingProgress = inSwing ? (legPhase - 0.62) / 0.38 : 0;
       const swing = leg.side < 0 ? stride : opposite;
-      const footLift = walkCycleEnabled && inSwing
-        ? Math.sin(Math.PI * swingProgress) * 0.17 * gaitStrength : 0;
-      const kneeBend = walkCycleEnabled
-        ? (inSwing ? Math.sin(Math.PI * swingProgress) * 0.58 : Math.max(0, swing) * 0.08) * gaitStrength
-        : 0;
-      leg.hip.rotation.x = swing * 0.34;
+      const liftCurve = inSwing ? Math.sin(Math.PI * swingProgress) : 0;
+      const footLift = walking ? liftCurve * 0.15 * gaitStrength : 0;
+      const kneeBend = walking
+        ? (inSwing ? liftCurve * 0.62 : Math.max(0, swing) * 0.07)
+          * gaitStrength : 0;
+      leg.hip.rotation.x = swing * 0.36;
+      leg.hip.rotation.z = walking
+        ? leg.side * Math.abs(swing) * 0.018 : 0;
       leg.knee.rotation.x = kneeBend;
       leg.ankle.position.y = -0.56 + footLift;
-      leg.ankle.rotation.x = walkCycleEnabled
+      leg.ankle.rotation.x = walking
         ? (-leg.hip.rotation.x * 0.48 - kneeBend * 0.32
-          + (inSwing ? Math.sin(Math.PI * swingProgress) * 0.12 : 0)) * gaitStrength
-        : 0;
+          + (inSwing ? liftCurve * 0.10 : -Math.max(0, -swing) * 0.035))
+          * gaitStrength : 0;
     });
+
     rig.arms.forEach(arm => {
       const swing = arm.side < 0 ? opposite : stride;
-      arm.shoulder.rotation.x = swing * 0.27;
-      arm.shoulder.rotation.z = arm.side * (0.035 + Math.abs(swing) * 0.025);
-      arm.elbow.rotation.x = walkCycleEnabled
-        ? -0.16 - Math.max(0, swing) * 0.18 : -0.08;
-      arm.wrist.rotation.x = Math.sin(time * 2.1 + arm.side) * 0.035;
-      // Small independent finger curls keep the hands from looking rigid.
-      arm.fingers.forEach((finger,index) => {
-        finger.rotation.x = -0.035 + Math.sin(time*1.65+index*0.72+arm.side)*0.045;
-        finger.rotation.z = Math.sin(time*1.1+index+arm.side)*0.018;
+      arm.shoulder.rotation.x = swing * 0.31;
+      arm.shoulder.rotation.z = arm.side * (0.035 + Math.abs(swing) * 0.035);
+      arm.elbow.rotation.x = walking
+        ? -0.17 - Math.max(0, swing) * 0.20 + Math.max(0, -swing) * 0.035
+        : -0.08;
+      arm.wrist.rotation.x = Math.sin(time * 2.1 + arm.side) * 0.025
+        + swing * 0.045;
+      arm.fingers.forEach((finger, index) => {
+        finger.rotation.x = -0.035
+          + Math.sin(time * 1.65 + index * 0.72 + arm.side) * 0.04;
+        finger.rotation.z = Math.sin(time * 1.1 + index + arm.side) * 0.018;
       });
-      arm.thumbPivot.rotation.y = Math.sin(time*1.35+arm.side)*0.07;
+      arm.thumbPivot.rotation.y = Math.sin(time * 1.35 + arm.side) * 0.06;
     });
+  }
+
+  // Finish only after all character rigs have received this frame's pose.
+  if (finishedStopping || finishedWalking) {
+    walkCycleEnabled = false;
+    walkStopAt = null;
+    const button = document.getElementById("walkCycleBtn");
+    if (button) button.textContent = "▶ Walk again";
   }
 }
 
