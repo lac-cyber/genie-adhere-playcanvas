@@ -457,6 +457,63 @@ function handleReadOnlyStudioCommand(command, args) {
       readOnly: true
     };
   }
+  if (command === "character_diagnostics") {
+    const requestedName = typeof args.name === "string" ? args.name.trim() : "";
+    const asset = requestedName
+      ? assetRoots.find(item => item.name === requestedName)
+      : selectedRoot;
+    if (!asset) throw new Error(requestedName ? "No asset matches that exact name." : "No asset is currently selected.");
+    const rig = asset.userData.characterRig;
+    if (!rig) throw new Error("The selected asset is not a character with an animation rig.");
+
+    asset.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(asset);
+    const dimensions = bounds.getSize(new THREE.Vector3());
+    const arms = Array.isArray(rig.arms) ? rig.arms : [];
+    const legs = Array.isArray(rig.legs) ? rig.legs : [];
+    const count = values => values.reduce((total, value) => total + (Array.isArray(value) ? value.length : 0), 0);
+    const checks = {
+      pelvis: Boolean(rig.pelvis),
+      headPivot: Boolean(rig.headPivot),
+      leftAndRightArms: arms.length >= 2,
+      armShoulders: arms.length >= 2 && arms.every(arm => Boolean(arm.shoulder)),
+      armElbows: arms.length >= 2 && arms.every(arm => Boolean(arm.elbow)),
+      armWrists: arms.length >= 2 && arms.every(arm => Boolean(arm.wrist)),
+      hands: arms.length >= 2 && arms.every(arm => Boolean(arm.thumbPivot) && Array.isArray(arm.fingers) && arm.fingers.length >= 4),
+      leftAndRightLegs: legs.length >= 2,
+      legHips: legs.length >= 2 && legs.every(leg => Boolean(leg.hip)),
+      legKnees: legs.length >= 2 && legs.every(leg => Boolean(leg.knee)),
+      legAnkles: legs.length >= 2 && legs.every(leg => Boolean(leg.ankle)),
+      eyes: Array.isArray(rig.eyes) && rig.eyes.length >= 2,
+      brows: Array.isArray(rig.brows) && rig.brows.length >= 2,
+      mouth: Boolean(rig.mouthLine)
+    };
+    const failedChecks = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+    const meshCount = [];
+    asset.traverse(object => { if (object.isMesh) meshCount.push(object); });
+    const result = {
+      name: asset.name,
+      visible: asset.visible,
+      dimensions: {
+        width: Number(dimensions.x.toFixed(3)),
+        height: Number(dimensions.y.toFixed(3)),
+        depth: Number(dimensions.z.toFixed(3))
+      },
+      meshCount: meshCount.length,
+      armCount: arms.length,
+      legCount: legs.length,
+      fingerCount: count(arms.map(arm => arm.fingers)),
+      eyeCount: Array.isArray(rig.eyes) ? rig.eyes.length : 0,
+      browCount: Array.isArray(rig.brows) ? rig.brows.length : 0,
+      checks,
+      passedChecks: Object.keys(checks).length - failedChecks.length,
+      totalChecks: Object.keys(checks).length,
+      warnings: failedChecks.map(name => "Missing or incomplete rig component: " + name),
+      healthy: failedChecks.length === 0,
+      readOnly: true
+    };
+    return result;
+  }
   if (command === "animation_inspect") {
     const requestedName = typeof args.name === "string" ? args.name.trim() : "";
     const asset = requestedName
