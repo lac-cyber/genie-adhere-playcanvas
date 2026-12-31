@@ -92,10 +92,18 @@ function createServer() {
   server.registerTool(
     "scene_inspect",
     {
-      description: "Inspect one scene asset by its exact name, or inspect the currently selected asset when no name is supplied. Read-only; does not modify the scene.",
-      inputSchema: z.object({ name: z.string().max(120).optional() }),
+      description: "Inspect one scene asset by exact name or current selection. Returns world-space bounds, character rig joint positions, and a page of mesh details. Read-only; does not modify the scene.",
+      inputSchema: z.object({
+        name: z.string().max(120).optional(),
+        offset: z.number().int().min(0).max(10000).optional(),
+        limit: z.number().int().min(1).max(60).optional()
+      }),
     },
-    async ({ name }) => runStudioCommand("scene_inspect", name ? { name } : {}),
+    async ({ name, offset, limit }) => runStudioCommand("scene_inspect", {
+      ...(name ? { name } : {}),
+      ...(offset !== undefined ? { offset } : {}),
+      ...(limit !== undefined ? { limit } : {})
+    }),
   );
 
   return server;

@@ -346,38 +346,83 @@ function handleReadOnlyStudioCommand(command, args) {
       ? assetRoots.find(item => item.name === requestedName)
       : selectedRoot;
     if (!asset) throw new Error(requestedName ? "No asset matches that exact name." : "No asset is currently selected.");
-    const meshes = [];
+
+    const offset = Number.isInteger(args.offset) ? Math.max(0, Math.min(10000, args.offset)) : 0;
+    const limit = Number.isInteger(args.limit) ? Math.max(1, Math.min(60, args.limit)) : 60;
+    const allMeshes = [];
     asset.traverse(object => {
-      if (object.isMesh && meshes.length < 60) {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        meshes.push({
-          name: object.name || "Unnamed mesh",
-          geometry: object.geometry?.type || "Unknown",
-          materials: materials.filter(Boolean).map(mat => ({
-            name: mat.name || "Unnamed material",
-            type: mat.type,
-            color: mat.color?.getHexString ? "#" + mat.color.getHexString() : null,
-            roughness: typeof mat.roughness === "number" ? Number(mat.roughness.toFixed(3)) : null,
-            metalness: typeof mat.metalness === "number" ? Number(mat.metalness.toFixed(3)) : null,
-            transparent: Boolean(mat.transparent),
-            opacity: typeof mat.opacity === "number" ? Number(mat.opacity.toFixed(3)) : null
-          }))
-        });
-      }
+      if (object.isMesh) allMeshes.push(object);
     });
-    const rotation = asset.rotation;
+    const pageMeshes = allMeshes.slice(offset, offset + limit).map(object => {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      return {
+        name: object.name || "Unnamed mesh",
+        geometry: object.geometry?.type || "Unknown",
+        materials: materials.filter(Boolean).map(mat => ({
+          name: mat.name || "Unnamed material",
+          type: mat.type,
+          color: mat.color?.getHexString ? "#" + mat.color.getHexString() : null,
+          roughness: typeof mat.roughness === "number" ? Number(mat.roughness.toFixed(3)) : null,
+          metalness: typeof mat.metalness === "number" ? Number(mat.metalness.toFixed(3)) : null,
+          transparent: Boolean(mat.transparent),
+          opacity: typeof mat.opacity === "number" ? Number(mat.opacity.toFixed(3)) : null
+        }))
+      };
+    });
+
+    asset.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(asset);
+    const dimensions = bounds.getSize(new THREE.Vector3());
+    const rig = asset.userData.characterRig;
+    const localPosition = object => {
+      if (!object) return null;
+      const world = object.getWorldPosition(new THREE.Vector3());
+      return vector(asset.worldToLocal(world));
+    };
+    const rigParts = rig ? {
+      pelvis: localPosition(rig.pelvis),
+      headPivot: localPosition(rig.headPivot),
+      arms: rig.arms.map((arm, index) => ({
+        side: arm.side < 0 ? "left" : "right",
+        shoulder: localPosition(arm.shoulder),
+        elbow: localPosition(arm.elbow),
+        wrist: localPosition(arm.wrist),
+        thumbPivot: localPosition(arm.thumbPivot),
+        fingers: arm.fingers.map((finger, fingerIndex) => ({
+          index: fingerIndex,
+          position: localPosition(finger)
+        }))
+      })),
+      legs: rig.legs.map(leg => ({
+        side: leg.side < 0 ? "left" : "right",
+        hip: localPosition(leg.hip),
+        knee: localPosition(leg.knee),
+        ankle: localPosition(leg.ankle)
+      })),
+      eyeCount: rig.eyes.length,
+      browCount: rig.brows.length,
+      hasMouthLine: Boolean(rig.mouthLine)
+    } : null;
+
     return {
       name: asset.name,
       type: asset.userData.type || "Unknown",
       description: asset.userData.description || "",
       visible: asset.visible,
       position: worldPosition(asset),
-      rotationRadians: vector(rotation),
+      rotationRadians: vector(asset.rotation),
       scale: vector(asset.scale),
       directChildren: asset.children.length,
-      meshCount: meshes.length,
-      meshes,
-      truncated: meshes.length >= 60
+      boundsWorld: {
+        min: vector(bounds.min),
+        max: vector(bounds.max),
+        dimensions: vector(dimensions)
+      },
+      rigParts,
+      meshCount: allMeshes.length,
+      meshPage: { offset, limit, returned: pageMeshes.length, nextOffset: offset + pageMeshes.length < allMeshes.length ? offset + pageMeshes.length : null },
+      meshes: pageMeshes,
+      truncated: offset + pageMeshes.length < allMeshes.length
     };
   }
   throw new Error("Unsupported read-only command.");
