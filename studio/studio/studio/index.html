@@ -2459,18 +2459,34 @@ function updateCharacterMotion(time) {
     const bodyBob = walking
       ? (0.5 - 0.5 * Math.cos(phase * 2)) * 0.045 * gaitStrength : 0;
 
-    // Stronger but controlled weight transfer makes the step readable at
-    // normal camera distance, while the head counters the torso rotation.
+    // Estimate which foot is supporting the body so the pelvis travels
+    // over the planted leg instead of drifting side-to-side with the stride.
+    const gaitCycle = walking
+      ? (time - walkStartedAt) * cadence : 0;
+    let supportBias = 0;
+    if (walking) {
+      for (const leg of rig.legs) {
+        const legPhase = (gaitCycle + (leg.side < 0 ? 0 : 0.5) + 20) % 1;
+        const swingProgress = Math.max(0, Math.min(1, (legPhase - 0.58) / 0.42));
+        const swingWeight = legPhase > 0.58 ? smoothStep(swingProgress) : 0;
+        const stanceWeight = 1 - swingWeight;
+        supportBias += leg.side * stanceWeight;
+      }
+      supportBias /= Math.max(1, rig.legs.length);
+    }
+
+    // Shift the centre of mass over the planted foot, soften the vertical
+    // bounce, and add a restrained forward pitch for a more balanced walk.
     rig.pelvis.position.y = 1.05 + breath + bodyBob;
     rig.pelvis.position.x = walking
-      ? Math.sin(phase) * 0.055 * gaitStrength : 0;
+      ? supportBias * 0.12 + Math.sin(phase) * 0.018 * gaitStrength : 0;
     rig.pelvis.rotation.z = walking
-      ? Math.sin(phase) * 0.055 * gaitStrength
+      ? supportBias * 0.075 + Math.sin(phase) * 0.018 * gaitStrength
       : Math.sin(time * 0.65) * 0.008;
     rig.pelvis.rotation.y = walking
       ? Math.sin(phase) * 0.075 * gaitStrength : Math.sin(time * 0.42) * 0.006;
     rig.pelvis.rotation.x = walking
-      ? -0.025 + Math.cos(phase * 2) * 0.025 * gaitStrength : 0;
+      ? -0.035 + Math.cos(phase * 2) * 0.018 * gaitStrength : 0;
     rig.headPivot.rotation.y = -rig.pelvis.rotation.y * 0.62
       + Math.sin(time * 0.8 + asset.position.x) * 0.018;
     rig.headPivot.rotation.z = -rig.pelvis.rotation.z * 0.5;
@@ -2509,14 +2525,18 @@ function updateCharacterMotion(time) {
       const kneeBend = walking
         ? (inSwing ? liftCurve * 0.92 : Math.max(0, legSwing) * 0.10)
           * gaitStrength : 0;
+      const toeOff = walking && !inSwing
+        ? Math.max(0, -legSwing) * 0.12 * gaitStrength : 0;
       leg.hip.rotation.x = legSwing * 0.58;
       leg.hip.rotation.z = walking
         ? leg.side * Math.abs(legSwing) * 0.035 : 0;
       leg.knee.rotation.x = kneeBend;
       leg.ankle.position.y = -0.56 + footLift;
+      // Roll through the planted foot at toe-off, then bring the foot level
+      // during swing so contact and lift read as separate phases.
       leg.ankle.rotation.x = walking
         ? (-leg.hip.rotation.x * 0.55 - kneeBend * 0.38
-          + (inSwing ? liftCurve * 0.18 : -Math.max(0, -legSwing) * 0.07))
+          + (inSwing ? liftCurve * 0.18 : -toeOff))
           * gaitStrength : 0;
     });
 
