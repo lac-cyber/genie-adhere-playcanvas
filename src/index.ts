@@ -60,7 +60,7 @@ function createServer() {
   );
 
 
-  async function runStudioCommand(command: "get_state" | "scene_list" | "scene_inspect" | "animation_inspect" | "animation_list", args: Record<string, unknown> = {}) {
+  async function runStudioCommand(command: "get_state" | "scene_list" | "scene_inspect" | "animation_inspect" | "animation_list" | "character_diagnostics", args: Record<string, unknown> = {}) {
     const id = env.STUDIO_BRIDGE.idFromName("genie-adhere-studio");
     const stub = env.STUDIO_BRIDGE.get(id);
     const response = await stub.fetch("https://bridge.internal/command", {
@@ -123,6 +123,17 @@ function createServer() {
       inputSchema: z.object({}),
     },
     async () => runStudioCommand("animation_list"),
+  );
+
+  server.registerTool(
+    "character_diagnostics",
+    {
+      description: "Run read-only structural diagnostics on a character rig, checking core joints, limbs, facial parts, mesh count, and world-space dimensions.",
+      inputSchema: z.object({
+        name: z.string().max(120).optional()
+      }),
+    },
+    async ({ name }) => runStudioCommand("character_diagnostics", name ? { name } : {}),
   );
 
   return server;
@@ -214,7 +225,7 @@ export class StudioBridge extends DurableObject<Env> {
         return Response.json({ ok: false, error: "Invalid command payload." }, { status: 400 });
       }
       const command = payload.command;
-      if (!command || !["get_state", "scene_list", "scene_inspect", "animation_inspect", "animation_list"].includes(command)) {
+      if (!command || !["get_state", "scene_list", "scene_inspect", "animation_inspect", "animation_list", "character_diagnostics"].includes(command)) {
         return Response.json({ ok: false, error: "Unsupported read-only command." }, { status: 400 });
       }
       const socket = this.ctx.getWebSockets()[0];
