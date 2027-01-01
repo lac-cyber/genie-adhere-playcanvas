@@ -2506,12 +2506,21 @@ function updateCharacterMotion(time) {
 
     const blinkPhase = (time + asset.position.x * 0.31) % 4.2;
     const blink = Math.max(0, 1 - Math.abs(blinkPhase - 4.02) / 0.11);
-    rig.eyes.forEach(eye => {
+    rig.eyes.forEach((eye, index) => {
       const openness = 1 - 0.94 * blink;
       eye.white.scale.y = 0.067 * openness;
       eye.iris.scale.y = 0.048 * openness;
       eye.pupil.scale.y = 0.030 * openness;
       eye.glint.scale.y = 0.012 * openness;
+
+      // Let the eyes make a restrained, independent scan while idle, then
+      // settle toward the direction of travel during the walk.
+      const gaze = walking
+        ? Math.sin(time * 0.48 + index * 0.7) * 0.008
+        : Math.sin(time * 0.34 + index * 0.9) * 0.018;
+      eye.iris.position.x = eye.white.position.x + gaze;
+      eye.pupil.position.x = eye.white.position.x + gaze;
+      eye.glint.position.x = eye.white.position.x + gaze + 0.01;
     });
 
     const expressionWave = Math.sin(time * 1.25 + asset.position.x * 0.4);
@@ -2573,14 +2582,21 @@ function updateCharacterMotion(time) {
     rig.arms.forEach(arm => {
       // Arms counter-swing against the leg on the same side of the body.
       const swing = arm.side < 0 ? opposite : stride;
-      arm.shoulder.rotation.x = swing * 0.56;
-      arm.shoulder.rotation.y = -swing * 0.075;
-      arm.shoulder.rotation.z = arm.side * (0.045 + Math.abs(swing) * 0.045);
+      arm.shoulder.rotation.x = walking
+        ? swing * 0.56
+        : Math.sin(time * 0.82 + arm.side) * 0.012;
+      arm.shoulder.rotation.y = walking
+        ? -swing * 0.075
+        : Math.sin(time * 0.56 + arm.side) * 0.009;
+      arm.shoulder.rotation.z = walking
+        ? arm.side * (0.045 + Math.abs(swing) * 0.045)
+        : arm.side * (0.045 + Math.sin(time * 0.72 + arm.side) * 0.006);
       arm.elbow.rotation.x = walking
         ? -0.24 - Math.max(0, swing) * 0.34 + Math.max(0, -swing) * 0.10
-        : -0.08;
-      arm.wrist.rotation.x = Math.sin(phase - 0.35 + arm.side) * 0.035 * gaitStrength
-        + swing * 0.085;
+        : -0.10 + Math.sin(time * 0.9 + arm.side) * 0.012;
+      arm.wrist.rotation.x = walking
+        ? Math.sin(phase - 0.35 + arm.side) * 0.035 * gaitStrength + swing * 0.085
+        : Math.sin(time * 0.68 + arm.side) * 0.012;
       arm.fingers.forEach((finger, index) => {
         finger.rotation.x = -0.035
           + Math.sin(time * 1.65 + index * 0.72 + arm.side) * 0.04;
