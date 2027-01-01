@@ -2565,17 +2565,31 @@ function updateCharacterMotion(time) {
           + landingImpact * 0.075)
           * gaitStrength : 0;
 
-      // Keep the sole on the scene ground throughout stance. The shoe sole's
-      // lowest point is measured in world space after the leg has rotated,
-      // then the ankle is corrected vertically so the planted foot cannot
-      // sink below or hover above the ground plane.
+      // Lock the planted shoe in world space during stance. This prevents
+      // the foot from drifting forward with the moving pelvis while the leg
+      // continues to flex naturally above it.
+      const previousPhase = leg.ankle.userData.previousGaitPhase;
+      const justPlanted = walking && previousPhase !== undefined
+        && previousPhase > 0.58 && legPhase <= 0.58;
+      leg.ankle.updateWorldMatrix(true, false);
       if (!inSwing || !walking) {
+        if (walking && (justPlanted || !leg.ankle.userData.plantedWorldPosition)) {
+          leg.ankle.userData.plantedWorldPosition = leg.ankle.getWorldPosition(new THREE.Vector3());
+        }
+        const planted = walking ? leg.ankle.userData.plantedWorldPosition : null;
+        if (planted) {
+          leg.ankle.parent.updateWorldMatrix(true, false);
+          leg.ankle.position.copy(leg.ankle.parent.worldToLocal(planted.clone()));
+          leg.ankle.updateWorldMatrix(true, false);
+        }
         const soleBottom = leg.ankle.localToWorld(
           new THREE.Vector3(0, -0.1575, 0.09)
         );
-        const groundY = -0.08;
-        leg.ankle.position.y += groundY - soleBottom.y;
+        leg.ankle.position.y += -0.08 - soleBottom.y;
+      } else {
+        leg.ankle.userData.plantedWorldPosition = null;
       }
+      leg.ankle.userData.previousGaitPhase = legPhase;
     });
 
     // Arms swing opposite the legs, with a bent elbow and delayed wrist.
