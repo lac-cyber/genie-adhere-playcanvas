@@ -2475,13 +2475,24 @@ function updateCharacterMotion(time) {
       supportBias /= Math.max(1, rig.legs.length);
     }
 
-    // Shift the centre of mass over the planted foot, soften the vertical
-    // bounce, and add a restrained forward pitch for a more balanced walk.
-    rig.pelvis.position.y = 1.05 + breath + bodyBob;
+    // A brief compression on each foot plant gives the body visible mass.
+    // The two landing pulses are offset by half a cycle, matching the gait.
+    const landingPulse = walking
+      ? rig.legs.reduce((total, leg) => {
+          const legPhase = (gaitCycle + (leg.side < 0 ? 0 : 0.5) + 20) % 1;
+          const distanceToPlant = Math.min(legPhase, 1 - legPhase);
+          return total + Math.exp(-Math.pow(distanceToPlant / 0.055, 2));
+        }, 0)
+      : 0;
+
+    // Shift the centre of mass firmly over the planted foot. Compress the
+    // pelvis on impact, then let it recover instead of floating through steps.
+    rig.pelvis.position.y = 1.05 + breath + bodyBob
+      - landingPulse * 0.038 * gaitStrength;
     rig.pelvis.position.x = walking
-      ? supportBias * 0.105 + Math.sin(phase) * 0.026 * gaitStrength : 0;
+      ? supportBias * 0.14 + Math.sin(phase) * 0.022 * gaitStrength : 0;
     rig.pelvis.rotation.z = walking
-      ? supportBias * 0.085 + Math.sin(phase) * 0.026 * gaitStrength
+      ? supportBias * 0.11 + Math.sin(phase) * 0.022 * gaitStrength
       : Math.sin(time * 0.65) * 0.008;
     rig.pelvis.rotation.y = walking
       ? Math.sin(phase) * 0.052 * gaitStrength : Math.sin(time * 0.42) * 0.006;
@@ -2520,6 +2531,9 @@ function updateCharacterMotion(time) {
       const inSwing = legPhase > 0.58;
       const swingProgress = inSwing ? (legPhase - 0.58) / 0.42 : 0;
       const liftCurve = inSwing ? Math.sin(Math.PI * swingProgress) : 0;
+      const distanceToPlant = Math.min(legPhase, 1 - legPhase);
+      const landingImpact = walking
+        ? Math.exp(-Math.pow(distanceToPlant / 0.055, 2)) : 0;
       const legSwing = leg.side < 0 ? stride : opposite;
       const footLift = walking ? liftCurve * 0.24 * gaitStrength : 0;
       const kneeBend = walking
@@ -2530,13 +2544,16 @@ function updateCharacterMotion(time) {
       leg.hip.rotation.x = legSwing * 0.66;
       leg.hip.rotation.z = walking
         ? leg.side * Math.abs(legSwing) * 0.035 : 0;
-      leg.knee.rotation.x = kneeBend;
+      // A soft knee catch absorbs the landing instead of letting the leg
+      // behave like a rigid pendulum.
+      leg.knee.rotation.x = kneeBend + landingImpact * 0.10 * gaitStrength;
       leg.ankle.position.y = -0.56 + footLift;
       // Roll through the planted foot at toe-off, then bring the foot level
       // during swing so contact and lift read as separate phases.
       leg.ankle.rotation.x = walking
         ? (-leg.hip.rotation.x * 0.55 - kneeBend * 0.38
-          + (inSwing ? liftCurve * 0.18 : -toeOff))
+          + (inSwing ? liftCurve * 0.18 : -toeOff)
+          + landingImpact * 0.075)
           * gaitStrength : 0;
 
       // Keep the sole on the scene ground throughout stance. The shoe sole's
