@@ -2538,6 +2538,18 @@ function updateCharacterMotion(time) {
         ? (-leg.hip.rotation.x * 0.55 - kneeBend * 0.38
           + (inSwing ? liftCurve * 0.18 : -toeOff))
           * gaitStrength : 0;
+
+      // Keep the sole on the scene ground throughout stance. The shoe sole's
+      // lowest point is measured in world space after the leg has rotated,
+      // then the ankle is corrected vertically so the planted foot cannot
+      // sink below or hover above the ground plane.
+      if (!inSwing || !walking) {
+        const soleBottom = leg.ankle.localToWorld(
+          new THREE.Vector3(0, -0.1575, 0.09)
+        );
+        const groundY = -0.08;
+        leg.ankle.position.y += groundY - soleBottom.y;
+      }
     });
 
     // Arms swing opposite the legs, with a bent elbow and delayed wrist.
