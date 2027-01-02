@@ -133,6 +133,12 @@ header {
 .right-card p { margin:5px 0;color:var(--muted);font-size:11px;line-height:1.5; }
 .field { display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #2a3543;font-size:11px; }
 .field:last-child { border-bottom:0; }
+.transform-grid { display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px; }
+.transform-grid label { display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:9px; }
+.transform-grid input { width:100%;min-width:0;padding:7px 5px;border:1px solid var(--line);border-radius:5px;background:#101720;color:var(--text);font:inherit;font-size:11px; }
+.transform-grid input:focus { outline:1px solid var(--accent);border-color:var(--accent); }
+.transform-actions { display:flex;justify-content:flex-end;margin-top:9px; }
+.transform-actions button { font-size:10px;padding:7px 8px; }
 .field span:first-child { color:var(--muted); }
 .asset-grid { display:grid;grid-template-columns:1fr 1fr;gap:7px; }
 .asset-grid button { min-height:53px;font-size:11px; }
@@ -257,6 +263,25 @@ footer {
       <div class="field"><span>Shadows</span><span>Enabled</span></div>
       <div class="field"><span>Camera</span><span>Perspective</span></div>
       <div class="field"><span>Scene mode</span><span id="modeValue">Exterior</span></div>
+    </div>
+
+    <div class="panel-title">Transform</div>
+    <div class="right-card" id="transformPanel">
+      <p id="transformHint">Select an object in the hierarchy or viewport to edit it.</p>
+      <div class="transform-grid">
+        <label>Position X<input type="number" step="0.1" data-transform="position" data-axis="x" disabled></label>
+        <label>Position Y<input type="number" step="0.1" data-transform="position" data-axis="y" disabled></label>
+        <label>Position Z<input type="number" step="0.1" data-transform="position" data-axis="z" disabled></label>
+        <label>Rotation X°<input type="number" step="1" data-transform="rotation" data-axis="x" disabled></label>
+        <label>Rotation Y°<input type="number" step="1" data-transform="rotation" data-axis="y" disabled></label>
+        <label>Rotation Z°<input type="number" step="1" data-transform="rotation" data-axis="z" disabled></label>
+        <label>Scale X<input type="number" step="0.1" min="0.01" data-transform="scale" data-axis="x" disabled></label>
+        <label>Scale Y<input type="number" step="0.1" min="0.01" data-transform="scale" data-axis="y" disabled></label>
+        <label>Scale Z<input type="number" step="0.1" min="0.01" data-transform="scale" data-axis="z" disabled></label>
+      </div>
+      <div class="transform-actions">
+        <button id="resetTransformBtn" type="button" disabled>Reset transform</button>
+      </div>
     </div>
 
     <div class="panel-title">Integration</div>
@@ -1009,6 +1034,11 @@ function cylinder(parent, name, radiusTop, radiusBottom, height, position, mat) 
 function addAsset(parent, group, name, description, type) {
   group.name = name;
   group.userData.assetName = name;
+  group.userData.initialTransform = {
+    position: group.position.toArray(),
+    rotation: [group.rotation.x, group.rotation.y, group.rotation.z],
+    scale: group.scale.toArray()
+  };
   group.userData.description = description;
   group.userData.type = type;
   group.traverse(obj => {
@@ -2232,12 +2262,13 @@ function updateHierarchy() {
   list.innerHTML = "";
   const sceneItem = document.createElement("div");
   sceneItem.className = "item";
-  sceneItem.innerHTML = '<span class="symbol">⌂</span>Residential scene';
+  sceneItem.innerHTML = '<span class="symbol">⌂</span>' +
+    (currentMode === "exterior" ? "Exterior scene" : "Interior scene");
   list.appendChild(sceneItem);
 
-  assetRoots.filter(a => a.parent === exterior).forEach(asset => {
+  assetRoots.filter(asset => asset.parent === (currentMode === "exterior" ? exterior : interior)).forEach(asset => {
     const row = document.createElement("div");
-    row.className = "item";
+    row.className = "item" + (asset === selectedRoot ? " selected" : "");
     row.innerHTML = '<span class="symbol">◈</span>';
     row.appendChild(document.createTextNode(asset.name));
     row.addEventListener("click",()=>selectAsset(asset));
@@ -2248,20 +2279,77 @@ function updateHierarchy() {
     "Assets: " + assetRoots.length;
 }
 
+function syncTransformPanel() {
+  const panel = document.getElementById("transformPanel");
+  const fields = panel.querySelectorAll("[data-transform]");
+  const enabled = Boolean(selectedRoot);
+  document.getElementById("transformHint").textContent = enabled
+    ? "Editing " + selectedRoot.name + " · values update the scene live."
+    : "Select an object in the hierarchy or viewport to edit it.";
+  fields.forEach(field => {
+    field.disabled = !enabled;
+    if (!enabled) { field.value = ""; return; }
+    const kind = field.dataset.transform;
+    const axis = field.dataset.axis;
+    const value = selectedRoot[kind][axis];
+    field.value = kind === "rotation"
+      ? (THREE.MathUtils.radToDeg(value)).toFixed(1)
+      : Number(value).toFixed(2);
+  });
+  document.getElementById("resetTransformBtn").disabled = !enabled;
+}
+
 function selectAsset(asset) {
   selectedRoot = asset;
   document.getElementById("selectedName").textContent = asset.name;
   document.getElementById("selectedDescription").textContent =
     asset.userData.description || "Scene object.";
-  document.getElementById("objectValue").textContent = asset.userData.type;
+  document.getElementById("objectValue").textContent = asset.userData.type || "Object";
   document.getElementById("geometryValue").textContent =
     asset.children.length + " components";
   document.getElementById("materialValue").textContent = "Standard materials";
-  document.querySelectorAll("#hierarchy .item").forEach(el=>el.classList.remove("selected"));
-  [...document.querySelectorAll("#hierarchy .item")].forEach(el=>{
-    if (el.textContent.includes(asset.name)) el.classList.add("selected");
-  });
+  updateHierarchy();
+  syncTransformPanel();
 }
+
+function applyTransformField(field) {
+  if (!selectedRoot) return;
+  const kind = field.dataset.transform;
+  const axis = field.dataset.axis;
+  const value = Number(field.value);
+  if (!Number.isFinite(value)) return;
+  if (kind === "scale" && value <= 0) {
+    field.value = "0.01";
+    selectedRoot.scale[axis] = 0.01;
+  } else {
+    selectedRoot[kind][axis] = kind === "rotation"
+      ? THREE.MathUtils.degToRad(value) : value;
+  }
+  selectedRoot.updateMatrixWorld(true);
+}
+
+document.querySelectorAll("#transformPanel [data-transform]").forEach(field => {
+  field.addEventListener("change", () => applyTransformField(field));
+  field.addEventListener("keydown", event => {
+    if (event.key === "Enter") { applyTransformField(field); field.blur(); }
+  });
+});
+
+document.getElementById("resetTransformBtn").addEventListener("click", () => {
+  if (!selectedRoot) return;
+  const initial = selectedRoot.userData.initialTransform;
+  if (initial) {
+    selectedRoot.position.fromArray(initial.position);
+    selectedRoot.rotation.set(...initial.rotation);
+    selectedRoot.scale.fromArray(initial.scale);
+  } else {
+    selectedRoot.position.set(0, 0, 0);
+    selectedRoot.rotation.set(0, 0, 0);
+    selectedRoot.scale.set(1, 1, 1);
+  }
+  syncTransformPanel();
+  selectedRoot.updateMatrixWorld(true);
+});
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -2300,6 +2388,8 @@ function setMode(mode) {
     controls.maxDistance = 65;
   }
   controls.update();
+  updateHierarchy();
+  syncTransformPanel();
 }
 
 function addTree() {
@@ -2650,6 +2740,7 @@ function animate() {
   renderer.render(scene,camera);
 }
 updateHierarchy();
+syncTransformPanel();
 resize();
 animate();
 </script>
