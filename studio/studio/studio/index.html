@@ -2565,31 +2565,16 @@ function updateCharacterMotion(time) {
           + landingImpact * 0.075)
           * gaitStrength : 0;
 
-      // Lock the planted shoe in world space during stance. This prevents
-      // the foot from drifting forward with the moving pelvis while the leg
-      // continues to flex naturally above it.
-      const previousPhase = leg.ankle.userData.previousGaitPhase;
-      const justPlanted = walking && previousPhase !== undefined
-        && previousPhase > 0.58 && legPhase <= 0.58;
-      leg.ankle.updateWorldMatrix(true, false);
+      // Keep the shoe attached to its ankle and correct only its height
+      // during stance. World-space ankle locking can pull the shoe away from
+      // the lower leg when the hip and knee rotate, so foot planting must be
+      // solved through the leg joints rather than by relocating the ankle.
       if (!inSwing || !walking) {
-        if (walking && (justPlanted || !leg.ankle.userData.plantedWorldPosition)) {
-          leg.ankle.userData.plantedWorldPosition = leg.ankle.getWorldPosition(new THREE.Vector3());
-        }
-        const planted = walking ? leg.ankle.userData.plantedWorldPosition : null;
-        if (planted) {
-          leg.ankle.parent.updateWorldMatrix(true, false);
-          leg.ankle.position.copy(leg.ankle.parent.worldToLocal(planted.clone()));
-          leg.ankle.updateWorldMatrix(true, false);
-        }
         const soleBottom = leg.ankle.localToWorld(
           new THREE.Vector3(0, -0.1575, 0.09)
         );
         leg.ankle.position.y += -0.08 - soleBottom.y;
-      } else {
-        leg.ankle.userData.plantedWorldPosition = null;
       }
-      leg.ankle.userData.previousGaitPhase = legPhase;
     });
 
     // Arms swing opposite the legs, with a bent elbow and delayed wrist.
