@@ -135,7 +135,7 @@ header {
 .field:last-child { border-bottom:0; }
 .transform-grid { display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px; }
 .transform-grid label { display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:9px; }
-.transform-grid input { width:100%;min-width:0;padding:7px 5px;border:1px solid var(--line);border-radius:5px;background:#101720;color:var(--text);font:11px inherit; }
+.transform-grid input { width:100%;min-width:0;padding:7px 5px;border:1px solid var(--line);border-radius:5px;background:#101720;color:var(--text);font:inherit;font-size:11px; }
 .transform-grid input:focus { outline:1px solid var(--accent);border-color:var(--accent); }
 .transform-actions { display:flex;justify-content:flex-end;margin-top:9px; }
 .transform-actions button { font-size:10px;padding:7px 8px; }
@@ -1034,6 +1034,11 @@ function cylinder(parent, name, radiusTop, radiusBottom, height, position, mat) 
 function addAsset(parent, group, name, description, type) {
   group.name = name;
   group.userData.assetName = name;
+  group.userData.initialTransform = {
+    position: group.position.toArray(),
+    rotation: [group.rotation.x, group.rotation.y, group.rotation.z],
+    scale: group.scale.toArray()
+  };
   group.userData.description = description;
   group.userData.type = type;
   group.traverse(obj => {
@@ -2332,9 +2337,16 @@ document.querySelectorAll("#transformPanel [data-transform]").forEach(field => {
 
 document.getElementById("resetTransformBtn").addEventListener("click", () => {
   if (!selectedRoot) return;
-  selectedRoot.position.set(0, 0, 0);
-  selectedRoot.rotation.set(0, 0, 0);
-  selectedRoot.scale.set(1, 1, 1);
+  const initial = selectedRoot.userData.initialTransform;
+  if (initial) {
+    selectedRoot.position.fromArray(initial.position);
+    selectedRoot.rotation.set(...initial.rotation);
+    selectedRoot.scale.fromArray(initial.scale);
+  } else {
+    selectedRoot.position.set(0, 0, 0);
+    selectedRoot.rotation.set(0, 0, 0);
+    selectedRoot.scale.set(1, 1, 1);
+  }
   syncTransformPanel();
   selectedRoot.updateMatrixWorld(true);
 });
