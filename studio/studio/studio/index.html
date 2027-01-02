@@ -2565,16 +2565,15 @@ function updateCharacterMotion(time) {
           + landingImpact * 0.075)
           * gaitStrength : 0;
 
-      // Keep the sole on the scene ground throughout stance. The shoe sole's
-      // lowest point is measured in world space after the leg has rotated,
-      // then the ankle is corrected vertically so the planted foot cannot
-      // sink below or hover above the ground plane.
+      // Keep the shoe attached to its ankle and correct only its height
+      // during stance. World-space ankle locking can pull the shoe away from
+      // the lower leg when the hip and knee rotate, so foot planting must be
+      // solved through the leg joints rather than by relocating the ankle.
       if (!inSwing || !walking) {
         const soleBottom = leg.ankle.localToWorld(
           new THREE.Vector3(0, -0.1575, 0.09)
         );
-        const groundY = -0.08;
-        leg.ankle.position.y += groundY - soleBottom.y;
+        leg.ankle.position.y += -0.08 - soleBottom.y;
       }
     });
 
